@@ -219,39 +219,32 @@ export function PledgeDetailsDialog({
     setPaymentMemo("")
   }, [])
 
-  const loadPayments = useCallback(
-    async (id: string, orgId: string) => {
-      const { data } = await supabase
-        .from("payments")
-        .select("id, amount, payment_date, source, memo")
-        .eq("organization_id", orgId)
-        .eq("pledge_id", id)
-        .order("payment_date", { ascending: false })
-      setPayments((data || []) as PaymentRow[])
-    },
-    [supabase]
-  )
-
   const loadExisting = useCallback(
     async (id: string) => {
       setLoading(true)
       setErrorMessage(null)
-      const result = await getPledgeForEditAction(id)
-      if (!result.success) {
-        setErrorMessage(result.error)
+      try {
+        const result = await getPledgeForEditAction(id)
+        if (!result.success) {
+          setErrorMessage(result.error)
+          return
+        }
+        setOrganizationId(result.organizationId)
+        applyLoadedPledge(result.pledge)
+        setPayments(result.payments)
         setLoading(false)
-        return
+
+        const logResult = await listPledgeContactLogAction(id)
+        setContactLog(logResult.success ? logResult.entries : [])
+        setContactLogNote("")
+        setContactLogError(logResult.success ? null : logResult.error)
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : "Could not load this pledge.")
+      } finally {
+        setLoading(false)
       }
-      setOrganizationId(result.organizationId)
-      applyLoadedPledge(result.pledge)
-      await loadPayments(id, result.organizationId)
-      const logResult = await listPledgeContactLogAction(id)
-      setContactLog(logResult.success ? logResult.entries : [])
-      setContactLogNote("")
-      setContactLogError(logResult.success ? null : logResult.error)
-      setLoading(false)
     },
-    [applyLoadedPledge, loadPayments]
+    [applyLoadedPledge]
   )
 
   function formatContactStamp(value: string | null) {
@@ -783,6 +776,7 @@ export function PledgeDetailsDialog({
                                 <SelectContent>
                                   <SelectItem value="cash">Cash</SelectItem>
                                   <SelectItem value="check">Check</SelectItem>
+                                  <SelectItem value="ach">ACH</SelectItem>
                                   <SelectItem value="zelle">Zelle</SelectItem>
                                   <SelectItem value="venmo">Venmo</SelectItem>
                                   <SelectItem value="paypal">PayPal</SelectItem>

@@ -18,6 +18,7 @@ import {
   toPaymentAttributionColumns,
 } from "@/lib/donations/payment-attribution"
 import { campaignGroupIdForCampaign } from "@/lib/donations/campaign-group-helpers"
+import { paymentNetAmount } from "@/lib/donations/payment-net-amount"
 import { validateOpenDonationFund } from "@/lib/donations/donation-fund-status"
 import {
   ORGANIZATION_AUDIT_ACTIONS,
@@ -376,74 +377,116 @@ export async function createPledgeAction(input: {
   return { success: true, pledgeId: pledge.id as string }
 }
 
-export async function getPledgeForEditAction(pledgeId: string) {
-  const loaded = await loadOrgPledge(pledgeId)
-  if (!loaded.ok) return { success: false as const, error: loaded.error }
+function relatedOne<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null
+  return Array.isArray(value) ? (value[0] ?? null) : value
+}
 
-  const { pledge, access } = loaded
-  const attribution = await fetchPledgeAttribution(access.supabase, pledgeId)
-  const amountPledged = Number(pledge.amount_pledged || 0)
-  const amountPaid = Number(pledge.amount_paid || 0)
-  const contactId = await resolveDonorContactId(access.supabase, pledge.donor_id)
-  const { data: groupRow } = await access.supabase
+export async function getPledgeForEditAction(pledgeId: string) {
+  const access = await requireDonationStaffAccess("manage")
+  if (!access.ok) return { success: false as const, error: access.error }
+
+  const { data, error } = await access.supabase
     .from("pledges")
-    .select("campaign_group_id, solicitor_contact_id")
+    .select(
+      [
+        "id",
+        "donor_id",
+        "amount_pledged",
+        "pledge_date",
+        "notes",
+        "campaign_id",
+        "category_id",
+        "subcategory_id",
+        "wishlist_item_id",
+        "campaign_group_id",
+        "solicitor_contact_id",
+        "frequency",
+        "status",
+        "installment_amount",
+        "total_payments",
+        "first_payment_date",
+        "next_payment_date",
+        "donors(full_name, contact_id)",
+        "campaigns(name)",
+        "campaign_groups(name)",
+        "solicitor:contacts!pledges_solicitor_contact_id_fkey(full_name)",
+        "payments(id, amount, refunded_amount, status, payment_date, source, memo)",
+      ].join(", ")
+    )
     .eq("id", pledgeId)
     .eq("organization_id", access.orgId)
     .maybeSingle()
-  const campaignGroupId = (groupRow?.campaign_group_id as string | null) ?? null
-  const solicitorContactId = (groupRow?.solicitor_contact_id as string | null) ?? null
-  let campaignGroupName = ""
-  if (campaignGroupId) {
-    const { data: groupNameRow } = await access.supabase
-      .from("campaign_groups")
-      .select("name")
-      .eq("id", campaignGroupId)
-      .eq("organization_id", access.orgId)
-      .maybeSingle()
-    campaignGroupName = (groupNameRow?.name as string | null) || ""
-  }
-  let solicitorName = ""
-  if (solicitorContactId) {
-    const { data: solicitorRow } = await access.supabase
-      .from("contacts")
-      .select("full_name")
-      .eq("id", solicitorContactId)
-      .eq("organization_id", access.orgId)
-      .maybeSingle()
-    solicitorName = (solicitorRow?.full_name as string | null) || ""
-  }
+
+  if (error) return { success: false as const, error: error.message }
+  if (!data) return { success: false as const, error: "Pledge not found" }
+
+  const row = data as Record<string, unknown>
+  const donor = relatedOne(
+    row.donors as { full_name?: string | null; contact_id?: string | null } | null
+  )
+  const campaign = relatedOne(row.campaigns as { name?: string | null } | null)
+  const group = relatedOne(row.campaign_groups as { name?: string | null } | null)
+  const solicitor = relatedOne(row.solicitor as { full_name?: string | null } | null)
+  const paymentRows = (Array.isArray(row.payments) ? row.payments : []) as Array<{
+    id: string
+    amount: number | string | null
+    refunded_amount?: number | string | null
+    status?: string | null
+    payment_date?: string | null
+    source?: string | null
+    memo?: string | null
+  }>
+  const amountPledged = Number(row.amount_pledged || 0)
+  const amountPaid = paymentRows.reduce((sum, payment) => {
+    if (String(payment.status || "").toLowerCase() === "voided") return sum
+    return sum + paymentNetAmount(Number(payment.amount || 0), Number(payment.refunded_amount || 0))
+  }, 0)
+  const cancelled = String(row.status || "").toLowerCase() === "cancelled"
+  const balanceRemaining = cancelled ? 0 : Math.max(amountPledged - amountPaid, 0)
+  const calculatedStatus = cancelled
+    ? "cancelled"
+    : amountPaid >= amountPledged
+      ? "fulfilled"
+      : "open"
 
   return {
     success: true as const,
     organizationId: access.orgId,
+    payments: paymentRows.map((payment) => ({
+      id: payment.id,
+      amount: payment.amount ?? 0,
+      payment_date: payment.payment_date ?? null,
+      source: payment.source ?? null,
+      memo: payment.memo ?? null,
+    })),
     pledge: {
-      id: pledge.id,
-      donorId: pledge.donor_id,
-      donorName: pledge.donor_name,
-      contactId,
+      id: row.id as string,
+      donorId: (row.donor_id as string | null) ?? null,
+      donorName: donor?.full_name || "",
+      contactId: donor?.contact_id || null,
       amountPledged,
       amountPaid,
-      balanceRemaining: Number(pledge.balance_remaining || 0),
-      pledgeDate: normalizeDateInput(pledge.pledge_date) || "",
-      frequency: frequencyToDisplay(pledge.frequency),
-      status: pledgeDisplayStatus(pledge.calculated_status, amountPledged, amountPaid),
-      campaignId: attribution.campaign_id || "",
-      categoryId: attribution.category_id || "",
-      subcategoryId: attribution.subcategory_id || "",
-      wishlistItemId: attribution.wishlist_item_id || "",
-      notes: pledge.notes || "",
-      calculatedStatus: pledge.calculated_status,
+      balanceRemaining,
+      pledgeDate: normalizeDateInput(row.pledge_date as string | null) || "",
+      frequency: frequencyToDisplay(row.frequency as string | null),
+      status: pledgeDisplayStatus(calculatedStatus, amountPledged, amountPaid),
+      campaignId: (row.campaign_id as string | null) || "",
+      categoryId: (row.category_id as string | null) || "",
+      subcategoryId: (row.subcategory_id as string | null) || "",
+      wishlistItemId: (row.wishlist_item_id as string | null) || "",
+      notes: (row.notes as string | null) || "",
+      calculatedStatus,
       installmentAmount:
-        pledge.installment_amount == null ? null : Number(pledge.installment_amount),
-      totalPayments: pledge.total_payments == null ? null : Number(pledge.total_payments),
-      firstPaymentDate: normalizeDateInput(pledge.first_payment_date) || "",
-      nextPaymentDate: normalizeDateInput(pledge.next_payment_date) || "",
-      campaignName: pledge.campaign_name || "",
-      campaignGroupId,
-      campaignGroupName,
-      solicitorContactId,
-      solicitorName,
+        row.installment_amount == null ? null : Number(row.installment_amount),
+      totalPayments: row.total_payments == null ? null : Number(row.total_payments),
+      firstPaymentDate: normalizeDateInput(row.first_payment_date as string | null) || "",
+      nextPaymentDate: normalizeDateInput(row.next_payment_date as string | null) || "",
+      campaignName: campaign?.name || "",
+      campaignGroupId: (row.campaign_group_id as string | null) || null,
+      campaignGroupName: group?.name || "",
+      solicitorContactId: (row.solicitor_contact_id as string | null) || null,
+      solicitorName: solicitor?.full_name || "",
     },
   }
 }
