@@ -27,6 +27,15 @@ import { ListPagination } from "@/components/ui/list-pagination"
 import { PhoneText } from "@/components/ui/phone-text"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -51,7 +60,15 @@ import {
   TableClearFiltersButton,
   TableColumnHeaderFilter,
 } from "@/components/ui/table-column-header-filter"
-import { Download, DollarSign, FileText, Gift, Users } from "lucide-react"
+import {
+  defaultDonorGivingReportColumns,
+  DONOR_GIVING_REPORT_COLUMNS,
+  loadDonorGivingReportColumns,
+  orderDonorGivingReportColumns,
+  saveDonorGivingReportColumns,
+  type DonorGivingReportColumnId,
+} from "@/lib/donations/donor-giving-report-columns"
+import { Columns3, Download, DollarSign, FileText, Gift, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { STAFF_MAIN_CONTENT_STICKY_TOP_CLASS } from "@/lib/layout/staff-dashboard-chrome"
 
@@ -70,8 +87,6 @@ function formatContactField(value: string | null | undefined) {
   const trimmed = value?.trim()
   return trimmed || "—"
 }
-
-const DONOR_TABLE_COLSPAN = 6
 
 const LAST_GIFT_FILTER_OPTIONS: { value: DonorReportLastGiftFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -157,12 +172,28 @@ export function DonorsReportPanel() {
   const [summaryLoading, setSummaryLoading] = useState(true)
   const [exportingCsv, setExportingCsv] = useState(false)
   const [exportingPdf, setExportingPdf] = useState(false)
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [visibleColumns, setVisibleColumns] = useState<DonorGivingReportColumnId[]>(() =>
+    defaultDonorGivingReportColumns()
+  )
   const [error, setError] = useState("")
   const [summary, setSummary] = useState({
     donorCount: 0,
     totalGiven: 0,
     giftCount: 0,
   })
+  useEffect(() => {
+    setVisibleColumns(loadDonorGivingReportColumns())
+  }, [])
+
+  function applyVisibleColumns(next: DonorGivingReportColumnId[]) {
+    const ordered = orderDonorGivingReportColumns(next)
+    setVisibleColumns(ordered)
+    saveDonorGivingReportColumns(ordered)
+  }
+
+  const visibleColumnSet = useMemo(() => new Set(visibleColumns), [visibleColumns])
+
   useEffect(() => {
     if (!searchParams.has("view") && searchParams.get("add") !== "1" && !searchParams.has("campaignId")) {
       return
@@ -339,7 +370,7 @@ export function DonorsReportPanel() {
       return
     }
 
-    downloadDonorGivingReportCsv(result.donors, result.generatedAt, periodLabel)
+    downloadDonorGivingReportCsv(result.donors, result.generatedAt, periodLabel, visibleColumns)
   }
 
   async function handleExportPdf() {
@@ -384,6 +415,8 @@ export function DonorsReportPanel() {
       }),
       summary: exportResult.summary,
       donors: exportResult.donors,
+      columns: visibleColumns,
+      lastGiftLabel: lastGiftHeader,
     })
   }
 
@@ -459,6 +492,10 @@ export function DonorsReportPanel() {
             <h2 className="text-xl font-semibold">Donor Giving</h2>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {periodControls}
+              <Button variant="outline" onClick={() => setColumnsOpen(true)}>
+                <Columns3 className="mr-2 h-4 w-4" />
+                Columns
+              </Button>
               <Button variant="outline" disabled={exporting || loading} onClick={handleExportCsv}>
                 <Download className="mr-2 h-4 w-4" />
                 {exportingCsv ? "Exporting..." : "Export CSV"}
@@ -518,72 +555,80 @@ export function DonorsReportPanel() {
                   columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
                 }
               >
-                  <>
-                    <TableHead>Donor</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>
-                      <TableColumnHeaderFilter
-                        label="Total Given"
-                        active={debouncedMinTotalGiven != null && debouncedMinTotalGiven > 0}
-                      >
-                        {({ close }) => (
-                          <Input
-                            type="number"
-                            min={0}
-                            step={1}
-                            placeholder="Min amount ($)"
-                            value={minTotalGivenFilterInput}
-                            onChange={(event) =>
-                              setMinTotalGivenFilterInput(event.target.value)
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") {
-                                const trimmed = minTotalGivenFilterInput.trim()
-                                if (!trimmed) {
-                                  setDebouncedMinTotalGiven(undefined)
-                                } else {
-                                  const parsed = Number(trimmed)
-                                  setDebouncedMinTotalGiven(
-                                    Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
-                                  )
-                                }
-                                close()
-                              }
-                            }}
-                          />
-                        )}
-                      </TableColumnHeaderFilter>
-                    </TableHead>
-                    <TableHead>Gifts</TableHead>
-                    <TableHead>
-                      <TableColumnHeaderFilter
-                        label={lastGiftHeader}
-                        active={lastGiftFilter !== "all"}
-                      >
-                        {({ close }) => (
-                          <Select
-                            value={lastGiftFilter}
-                            onValueChange={(value) => {
-                              setLastGiftFilter(value as DonorReportLastGiftFilter)
-                              close()
-                            }}
+                  {visibleColumns.map((column) => {
+                    if (column === "totalGiven") {
+                      return (
+                        <TableHead key={column}>
+                          <TableColumnHeaderFilter
+                            label="Total Given"
+                            active={debouncedMinTotalGiven != null && debouncedMinTotalGiven > 0}
                           >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select filter" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {LAST_GIFT_FILTER_OPTIONS.map((option) => (
-                                <SelectItem key={option.value} value={option.value}>
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        )}
-                      </TableColumnHeaderFilter>
-                    </TableHead>
-                  </>
+                            {({ close }) => (
+                              <Input
+                                type="number"
+                                min={0}
+                                step={1}
+                                placeholder="Min amount ($)"
+                                value={minTotalGivenFilterInput}
+                                onChange={(event) =>
+                                  setMinTotalGivenFilterInput(event.target.value)
+                                }
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    const trimmed = minTotalGivenFilterInput.trim()
+                                    if (!trimmed) {
+                                      setDebouncedMinTotalGiven(undefined)
+                                    } else {
+                                      const parsed = Number(trimmed)
+                                      setDebouncedMinTotalGiven(
+                                        Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
+                                      )
+                                    }
+                                    close()
+                                  }
+                                }}
+                              />
+                            )}
+                          </TableColumnHeaderFilter>
+                        </TableHead>
+                      )
+                    }
+                    if (column === "lastGift") {
+                      return (
+                        <TableHead key={column}>
+                          <TableColumnHeaderFilter
+                            label={lastGiftHeader}
+                            active={lastGiftFilter !== "all"}
+                          >
+                            {({ close }) => (
+                              <Select
+                                value={lastGiftFilter}
+                                onValueChange={(value) => {
+                                  setLastGiftFilter(value as DonorReportLastGiftFilter)
+                                  close()
+                                }}
+                              >
+                                <SelectTrigger>
+                                  <SelectValue placeholder="Select filter" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {LAST_GIFT_FILTER_OPTIONS.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </TableColumnHeaderFilter>
+                        </TableHead>
+                      )
+                    }
+                    const label =
+                      DONOR_GIVING_REPORT_COLUMNS.find((option) => option.id === column)?.label ??
+                      column
+                    return <TableHead key={column}>{label}</TableHead>
+                  })}
                 {columnFiltersActive ? (
                   <TableClearFiltersButton onClear={clearColumnFilters} />
                 ) : null}
@@ -593,7 +638,7 @@ export function DonorsReportPanel() {
               {loading && (
                 <TableRow>
                   <TableCell
-                    colSpan={DONOR_TABLE_COLSPAN}
+                    colSpan={visibleColumns.length}
                     className="py-8 text-center text-muted-foreground"
                   >
                     Loading report...
@@ -603,7 +648,7 @@ export function DonorsReportPanel() {
               {!loading && error && (
                 <TableRow>
                   <TableCell
-                    colSpan={DONOR_TABLE_COLSPAN}
+                    colSpan={visibleColumns.length}
                     className="py-8 text-center text-destructive"
                   >
                     {error}
@@ -613,7 +658,7 @@ export function DonorsReportPanel() {
               {!loading && !error && donors.length === 0 && (
                   <TableRow>
                     <TableCell
-                      colSpan={DONOR_TABLE_COLSPAN}
+                      colSpan={visibleColumns.length}
                       className="py-8 text-center text-muted-foreground"
                     >
                       No donors match the current filters.
@@ -624,31 +669,102 @@ export function DonorsReportPanel() {
                 !error &&
                 donors.map((donor) => (
                   <TableRow key={donor.id}>
-                    <TableCell className="font-medium">
-                      <Link
-                        href={getDonorProfilePath(
-                          donor.id,
-                          donor.donor_type,
-                          donor.contact_id
-                        )}
-                        className="text-primary hover:underline"
-                      >
-                        {donor.full_name || "Unnamed"}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{formatContactField(donor.email)}</TableCell>
-                    <TableCell><PhoneText value={donor.phone} /></TableCell>
-                    <TableCell>
-                      {formatDonationCurrency(Number(donor.total_donations || 0))}
-                    </TableCell>
-                    <TableCell>{donor.donation_count ?? 0}</TableCell>
-                    <TableCell>{formatDate(donor.last_donation_date)}</TableCell>
+                    {visibleColumns.map((column) => {
+                      switch (column) {
+                        case "donor":
+                          return (
+                            <TableCell key={column} className="font-medium">
+                              <Link
+                                href={getDonorProfilePath(
+                                  donor.id,
+                                  donor.donor_type,
+                                  donor.contact_id
+                                )}
+                                className="text-primary hover:underline"
+                              >
+                                {donor.full_name || "Unnamed"}
+                              </Link>
+                            </TableCell>
+                          )
+                        case "email":
+                          return <TableCell key={column}>{formatContactField(donor.email)}</TableCell>
+                        case "phone":
+                          return (
+                            <TableCell key={column}>
+                              <PhoneText value={donor.phone} />
+                            </TableCell>
+                          )
+                        case "address":
+                          return <TableCell key={column}>{formatContactField(donor.address)}</TableCell>
+                        case "city":
+                          return <TableCell key={column}>{formatContactField(donor.city)}</TableCell>
+                        case "state":
+                          return <TableCell key={column}>{formatContactField(donor.state)}</TableCell>
+                        case "zip":
+                          return <TableCell key={column}>{formatContactField(donor.zip)}</TableCell>
+                        case "country":
+                          return <TableCell key={column}>{formatContactField(donor.country)}</TableCell>
+                        case "totalGiven":
+                          return (
+                            <TableCell key={column}>
+                              {formatDonationCurrency(Number(donor.total_donations || 0))}
+                            </TableCell>
+                          )
+                        case "gifts":
+                          return <TableCell key={column}>{donor.donation_count ?? 0}</TableCell>
+                        case "lastGift":
+                          return <TableCell key={column}>{formatDate(donor.last_donation_date)}</TableCell>
+                        default:
+                          return null
+                      }
+                    })}
                   </TableRow>
                 ))}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={columnsOpen} onOpenChange={setColumnsOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Choose columns</DialogTitle>
+            <DialogDescription>
+              Checked columns stay on this report. Address fields come from the donor&apos;s contact.
+              Export CSV and Export PDF use the same columns.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-1">
+            {DONOR_GIVING_REPORT_COLUMNS.map((column) => (
+              <label key={column.id} className="flex items-center gap-3 text-sm">
+                <Checkbox
+                  checked={visibleColumnSet.has(column.id)}
+                  disabled={column.locked}
+                  onCheckedChange={(value) => {
+                    const next = value
+                      ? [...visibleColumns, column.id]
+                      : visibleColumns.filter((id) => id !== column.id)
+                    applyVisibleColumns(next)
+                  }}
+                />
+                <span>{column.label}</span>
+              </label>
+            ))}
+          </div>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => applyVisibleColumns(defaultDonorGivingReportColumns())}
+            >
+              Reset
+            </Button>
+            <Button type="button" onClick={() => setColumnsOpen(false)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ListPagination
         page={page}

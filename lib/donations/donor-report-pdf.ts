@@ -1,4 +1,9 @@
 import type { DonorSummaryReportRow } from "@/lib/donations/donation-list-actions"
+import {
+  DONOR_GIVING_REPORT_COLUMNS,
+  defaultDonorGivingReportColumns,
+  type DonorGivingReportColumnId,
+} from "@/lib/donations/donor-giving-report-columns"
 import { downloadReceiptPdf } from "@/lib/donations/receipt-pdf"
 import { formatPhoneDisplayOrDash } from "@/lib/ui/format-phone"
 
@@ -39,20 +44,61 @@ export type DonorGivingReportPdfInput = {
     giftCount: number
   }
   donors: DonorSummaryReportRow[]
+  columns?: DonorGivingReportColumnId[]
+  lastGiftLabel?: string
+}
+
+function pdfCell(donor: DonorSummaryReportRow, column: DonorGivingReportColumnId) {
+  switch (column) {
+    case "donor":
+      return escapeHtml(donor.full_name || "Unnamed")
+    case "email":
+      return escapeHtml(donor.email || "—")
+    case "phone":
+      return escapeHtml(formatPhoneDisplayOrDash(donor.phone))
+    case "address":
+      return escapeHtml(donor.address || "—")
+    case "city":
+      return escapeHtml(donor.city || "—")
+    case "state":
+      return escapeHtml(donor.state || "—")
+    case "zip":
+      return escapeHtml(donor.zip || "—")
+    case "country":
+      return escapeHtml(donor.country || "—")
+    case "totalGiven":
+      return formatMoney(Number(donor.total_donations || 0))
+    case "gifts":
+      return String(donor.donation_count ?? 0)
+    case "lastGift":
+      return escapeHtml(formatReportDate(donor.last_donation_date))
+    default:
+      return "—"
+  }
 }
 
 export function buildDonorGivingReportHtml(input: DonorGivingReportPdfInput): string {
+  const columns = (
+    input.columns?.length ? input.columns : defaultDonorGivingReportColumns()
+  ).filter((column, index, list) => list.indexOf(column) === index)
+  const selected = DONOR_GIVING_REPORT_COLUMNS.filter((column) => columns.includes(column.id))
+  const header = selected
+    .map((column) => {
+      const label = column.id === "lastGift" ? input.lastGiftLabel || column.label : column.label
+      const numeric = column.id === "totalGiven" || column.id === "gifts"
+      return `<th${numeric ? ' class="num"' : ""}>${escapeHtml(label)}</th>`
+    })
+    .join("")
   const rows = input.donors
-    .map(
-      (donor) => `<tr>
-        <td>${escapeHtml(donor.full_name || "Unnamed")}</td>
-        <td>${escapeHtml(donor.email || "—")}</td>
-        <td>${escapeHtml(formatPhoneDisplayOrDash(donor.phone))}</td>
-        <td style="text-align:right">${formatMoney(Number(donor.total_donations || 0))}</td>
-        <td style="text-align:right">${donor.donation_count ?? 0}</td>
-        <td>${escapeHtml(formatReportDate(donor.last_donation_date))}</td>
-      </tr>`
-    )
+    .map((donor) => {
+      const cells = selected
+        .map((column) => {
+          const numeric = column.id === "totalGiven" || column.id === "gifts"
+          return `<td${numeric ? ' class="num"' : ""}>${pdfCell(donor, column.id)}</td>`
+        })
+        .join("")
+      return `<tr>${cells}</tr>`
+    })
     .join("")
 
   return `<!DOCTYPE html>
@@ -96,14 +142,7 @@ export function buildDonorGivingReportHtml(input: DonorGivingReportPdfInput): st
   </div>
   <table>
     <thead>
-      <tr>
-        <th>Donor</th>
-        <th>Email</th>
-        <th>Phone</th>
-        <th class="num">Total Given</th>
-        <th class="num">Gifts</th>
-        <th>Last Gift</th>
-      </tr>
+      <tr>${header}</tr>
     </thead>
     <tbody>${rows}</tbody>
   </table>

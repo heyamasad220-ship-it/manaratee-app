@@ -1,4 +1,9 @@
 import type { DonorSummaryReportRow } from "@/lib/donations/donation-list-actions"
+import {
+  DONOR_GIVING_REPORT_COLUMNS,
+  defaultDonorGivingReportColumns,
+  type DonorGivingReportColumnId,
+} from "@/lib/donations/donor-giving-report-columns"
 import { formatPhoneDisplay } from "@/lib/ui/format-phone"
 
 function escapeCsvValue(value: unknown) {
@@ -14,32 +19,65 @@ function formatReportDate(value: string | null) {
   })
 }
 
-export function buildDonorGivingReportCsvRows(donors: DonorSummaryReportRow[]) {
-  return donors.map((donor) => ({
-    Name: donor.full_name ?? "",
-    Email: donor.email ?? "",
-    Phone: formatPhoneDisplay(donor.phone),
-    "Total Given": Number(donor.total_donations || 0).toFixed(2),
-    Gifts: donor.donation_count ?? 0,
-    "Last Gift": formatReportDate(donor.last_donation_date),
-    "Lifetime Last Gift": formatReportDate(donor.lifetime_last_donation_date),
-  }))
+function csvColumnValue(donor: DonorSummaryReportRow, column: DonorGivingReportColumnId) {
+  switch (column) {
+    case "donor":
+      return donor.full_name ?? ""
+    case "email":
+      return donor.email ?? ""
+    case "phone":
+      return formatPhoneDisplay(donor.phone)
+    case "address":
+      return donor.address ?? ""
+    case "city":
+      return donor.city ?? ""
+    case "state":
+      return donor.state ?? ""
+    case "zip":
+      return donor.zip ?? ""
+    case "country":
+      return donor.country ?? ""
+    case "totalGiven":
+      return Number(donor.total_donations || 0).toFixed(2)
+    case "gifts":
+      return donor.donation_count ?? 0
+    case "lastGift":
+      return formatReportDate(donor.last_donation_date)
+    default:
+      return ""
+  }
+}
+
+export function buildDonorGivingReportCsvRows(
+  donors: DonorSummaryReportRow[],
+  columns: DonorGivingReportColumnId[] = defaultDonorGivingReportColumns()
+) {
+  const selected = DONOR_GIVING_REPORT_COLUMNS.filter((column) => columns.includes(column.id))
+  return donors.map((donor) => {
+    const row: Record<string, string | number> = {}
+    for (const column of selected) {
+      const header = column.id === "donor" ? "Name" : column.label
+      row[header] = csvColumnValue(donor, column.id)
+    }
+    return row
+  })
 }
 
 export function downloadDonorGivingReportCsv(
   donors: DonorSummaryReportRow[],
   generatedAt: string,
-  periodLabel: string
+  periodLabel: string,
+  columns?: DonorGivingReportColumnId[]
 ) {
   if (donors.length === 0) return
 
-  const rows = buildDonorGivingReportCsvRows(donors)
+  const rows = buildDonorGivingReportCsvRows(donors, columns)
   const headers = Object.keys(rows[0])
   const csv = [
     `# Donor Giving Report — ${periodLabel}`,
     `# Generated ${generatedAt}`,
     headers.join(","),
-    ...rows.map((row) => headers.map((header) => escapeCsvValue(row[header as keyof typeof row])).join(",")),
+    ...rows.map((row) => headers.map((header) => escapeCsvValue(row[header])).join(",")),
   ].join("\n")
 
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })

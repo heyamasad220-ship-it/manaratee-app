@@ -1086,6 +1086,11 @@ export type DonorSummaryReportRow = {
   full_name: string | null
   email: string | null
   phone: string | null
+  address: string | null
+  city: string | null
+  state: string | null
+  zip: string | null
+  country: string | null
   donor_type: string | null
   total_donations: number
   donation_count: number
@@ -1165,6 +1170,11 @@ function mapDonorGivingReportRow(row: DonorGivingReportRpcRow): DonorSummaryRepo
     full_name: row.full_name,
     email: row.email ?? null,
     phone: row.phone,
+    address: null,
+    city: null,
+    state: null,
+    zip: null,
+    country: null,
     donor_type: row.donor_type,
     total_donations: Number(row.total_donations || 0),
     donation_count: Number(row.donation_count || 0),
@@ -1174,6 +1184,62 @@ function mapDonorGivingReportRow(row: DonorGivingReportRpcRow): DonorSummaryRepo
     has_open_pledge: Boolean(row.has_open_pledge),
     outstanding_pledge_balance: Number(row.outstanding_pledge_balance || 0),
   }
+}
+
+const EMPTY_DONOR_ADDRESS = {
+  address: null,
+  city: null,
+  state: null,
+  zip: null,
+  country: null,
+}
+
+async function attachDonorContactAddresses(
+  supabase: SupabaseClient,
+  orgId: string,
+  rows: DonorSummaryReportRow[]
+) {
+  const contactIds = [
+    ...new Set(rows.map((row) => row.contact_id).filter((id): id is string => Boolean(id))),
+  ]
+  if (contactIds.length === 0) return rows
+
+  const byContact = new Map<
+    string,
+    { address: string | null; city: string | null; state: string | null; zip: string | null; country: string | null }
+  >()
+
+  for (let index = 0; index < contactIds.length; index += 200) {
+    const slice = contactIds.slice(index, index + 200)
+    const { data, error } = await supabase
+      .from("contacts")
+      .select("id, address, city, state, zip, country")
+      .eq("organization_id", orgId)
+      .in("id", slice)
+
+    if (error) {
+      console.warn("Could not load donor contact addresses.", error)
+      return rows
+    }
+
+    for (const contact of data || []) {
+      byContact.set(contact.id as string, {
+        address: (contact.address as string | null) ?? null,
+        city: (contact.city as string | null) ?? null,
+        state: (contact.state as string | null) ?? null,
+        zip: (contact.zip as string | null) ?? null,
+        country: (contact.country as string | null) ?? null,
+      })
+    }
+  }
+
+  return rows.map((row) => {
+    const address = row.contact_id ? byContact.get(row.contact_id) : undefined
+    return {
+      ...row,
+      ...(address ?? EMPTY_DONOR_ADDRESS),
+    }
+  })
 }
 
 function buildDonorGivingReportFilterParams(
@@ -1248,7 +1314,11 @@ async function fetchAllDonorSummaryRows(
 
     if (error) return { error: error.message as string, rows: null as null }
 
-    const batch = ((data || []) as DonorGivingReportRpcRow[]).map(mapDonorGivingReportRow)
+    const batch = await attachDonorContactAddresses(
+      supabase,
+      orgId,
+      ((data || []) as DonorGivingReportRpcRow[]).map(mapDonorGivingReportRow)
+    )
     rows.push(...batch)
 
     if (batch.length < pageSize) break
@@ -1298,7 +1368,11 @@ export async function fetchDonorSummaryPageAction(input: DonorsPageInput = {}) {
   if (error) return { success: false as const, error: error.message }
 
   const rpcRows = (data || []) as DonorGivingReportRpcRow[]
-  const donors = rpcRows.map(mapDonorGivingReportRow)
+  const donors = await attachDonorContactAddresses(
+    access.supabase,
+    access.orgId,
+    rpcRows.map(mapDonorGivingReportRow)
+  )
   const total = Number(rpcRows[0]?.total_count || 0)
 
   return {
@@ -1751,6 +1825,11 @@ export async function fetchCampaignDonorGivingPageAction(input: {
       full_name: donor.full_name,
       email: donor.email,
       phone: donor.phone,
+      address: null,
+      city: null,
+      state: null,
+      zip: null,
+      country: null,
       donor_type: donor.donor_type,
       total_donations: giving?.total || 0,
       donation_count: giving?.count || 0,
@@ -1773,10 +1852,15 @@ export async function fetchCampaignDonorGivingPageAction(input: {
     giftCount: rows.reduce((sum, row) => sum + row.donation_count, 0),
   }
   const start = (page - 1) * pageSize
+  const pageRows = await attachDonorContactAddresses(
+    access.supabase,
+    access.orgId,
+    rows.slice(start, start + pageSize)
+  )
 
   return {
     success: true as const,
-    donors: rows.slice(start, start + pageSize),
+    donors: pageRows,
     total: rows.length,
     page,
     pageSize,
