@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { getDonorRecurringSummaryAction } from "@/lib/donations/recurring-donation-actions"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import {
   formatRecurringFrequencyLabel,
   formatRecurringStatusLabel,
@@ -138,7 +139,9 @@ export function DonorRecurringPanel({
               >
                 <span>{formatDate(payment.payment_date)}</span>
                 <span className="font-medium">{formatCurrency(payment.amount)}</span>
-                <span className="text-muted-foreground capitalize">{payment.source || "—"}</span>
+                <span className="text-muted-foreground">
+                  {payment.source ? formatPaymentSourceLabel(payment.source) : "—"}
+                </span>
               </div>
             ))}
           </div>

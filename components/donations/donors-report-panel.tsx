@@ -47,7 +47,10 @@ import {
   DonationMetricCard,
   DonationMetricCardGrid,
 } from "@/components/donations/donation-metric-card"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import { Download, DollarSign, FileText, Gift, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { STAFF_MAIN_CONTENT_STICKY_TOP_CLASS } from "@/lib/layout/staff-dashboard-chrome"
@@ -223,6 +226,21 @@ export function DonorsReportPanel() {
     }, 300)
     return () => clearTimeout(timer)
   }, [minTotalGivenFilterInput])
+
+  const columnFiltersActive =
+    Boolean(searchInput.trim() || search.trim()) ||
+    Boolean(minTotalGivenFilterInput.trim()) ||
+    (debouncedMinTotalGiven != null && debouncedMinTotalGiven > 0) ||
+    lastGiftFilter !== "all"
+
+  function clearColumnFilters() {
+    setSearchInput("")
+    setSearch("")
+    setMinTotalGivenFilterInput("")
+    setDebouncedMinTotalGiven(undefined)
+    setLastGiftFilter("all")
+    setPage(1)
+  }
 
   useEffect(() => {
     setPage(1)
@@ -495,7 +513,11 @@ export function DonorsReportPanel() {
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow
+                className={
+                  columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+                }
+              >
                   <>
                     <TableHead>Donor</TableHead>
                     <TableHead>Email</TableHead>
@@ -562,6 +584,9 @@ export function DonorsReportPanel() {
                       </TableColumnHeaderFilter>
                     </TableHead>
                   </>
+                {columnFiltersActive ? (
+                  <TableClearFiltersButton onClear={clearColumnFilters} />
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>

@@ -40,7 +40,10 @@ import {
 } from "@/components/ui/command";
 import { Check, ChevronsUpDown, Download, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter";
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter";
 import { DonationPaymentRowActions } from "@/components/donations/donation-payment-row-actions";
 import { DonationOneTimeOverviewCards } from "@/components/donations/donation-one-time-overview-cards";
 import {
@@ -387,6 +390,23 @@ export function DonationPaymentsPanel({
     const timer = setTimeout(() => setDonorNameFilter(donorNameFilterInput), 300);
     return () => clearTimeout(timer);
   }, [donorNameFilterInput]);
+
+  const columnFiltersActive =
+    Boolean(donorNameFilter.trim() || donorNameFilterInput.trim()) ||
+    typeFilter !== "all" ||
+    sourceFilter !== "all" ||
+    (!lockedCampaignId && campaignFilter !== "all") ||
+    statusFilter !== defaultStatusDisplay;
+
+  function clearColumnFilters() {
+    setDonorNameFilter("");
+    setDonorNameFilterInput("");
+    setTypeFilter("all");
+    setSourceFilter("all");
+    if (!lockedCampaignId) setCampaignFilter("all");
+    setStatusFilter(defaultStatusDisplay);
+    setPage(1);
+  }
 
   useEffect(() => {
     setPage(1);
@@ -755,7 +775,13 @@ export function DonationPaymentsPanel({
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50">
-                  <tr className="border-b">
+                  <tr
+                    className={
+                      columnFiltersActive
+                        ? "border-b [&>th:nth-last-child(2)]:pr-16"
+                        : "border-b"
+                    }
+                  >
                     <th className="text-left p-3">Date</th>
                     <th className="text-left p-3">
                       <TableColumnHeaderFilter
@@ -891,6 +917,9 @@ export function DonationPaymentsPanel({
                       </TableColumnHeaderFilter>
                     </th>
                     {readOnly ? null : <th className="text-right p-3">Actions</th>}
+                    {columnFiltersActive ? (
+                      <TableClearFiltersButton onClear={clearColumnFilters} />
+                    ) : null}
                   </tr>
                 </thead>
 

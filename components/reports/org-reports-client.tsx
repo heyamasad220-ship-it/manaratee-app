@@ -8,7 +8,10 @@ import { Loader2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import {
   Select,
   SelectContent,
@@ -103,7 +106,11 @@ function PaymentTransactionsTable({
     <div className="overflow-x-auto rounded-lg border">
       <Table>
         <TableHeader>
-          <TableRow>
+          <TableRow
+            className={
+              paymentStatusFilter !== "default" ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+            }
+          >
             <TableHead>Payment date</TableHead>
             <TableHead>Contact</TableHead>
             <TableHead>{programColumnLabel}</TableHead>
@@ -138,6 +145,11 @@ function PaymentTransactionsTable({
                 )}
               </TableColumnHeaderFilter>
             </TableHead>
+            {paymentStatusFilter !== "default" ? (
+              <TableClearFiltersButton
+                onClear={() => onPaymentStatusFilterChange("default")}
+              />
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>

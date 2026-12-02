@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react"
 import { ArrowUpDown, Filter } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { TableHead } from "@/components/ui/table"
 import {
   Select,
   SelectContent,
@@ -25,6 +26,23 @@ type TableColumnHeaderFilterProps = {
   onOpenChange?: (open: boolean) => void
   children: ReactNode | ((helpers: TableColumnHeaderFilterHelpers) => ReactNode)
   trailing?: ReactNode
+}
+
+/** Sits on the right edge of a filtered header and clears every filter on that table. */
+export function TableClearFiltersButton({ onClear }: { onClear: () => void }) {
+  return (
+    <TableHead className="sticky right-0 z-30 w-0 overflow-visible border-0 bg-transparent p-0">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="absolute right-2 top-1/2 z-30 h-7 -translate-y-1/2 bg-card px-2.5 shadow-sm"
+        onClick={onClear}
+      >
+        Clear
+      </Button>
+    </TableHead>
+  )
 }
 
 export function TableColumnHeaderFilter({

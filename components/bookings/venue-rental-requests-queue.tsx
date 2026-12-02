@@ -45,7 +45,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import {
   DEFAULT_LIST_PAGE_SIZE,
   slicePageItems,
@@ -288,6 +291,17 @@ export function VenueRentalRequestsQueue({
                       </Select>
                     </TableColumnHeaderFilter>
                   </TableHead>
+                  {Boolean(customerFilter || customerFilterInput.trim()) ||
+                  statusFilter !== defaultStatusFilter ? (
+                    <TableClearFiltersButton
+                      onClear={() => {
+                        setCustomerFilterInput("")
+                        setCustomerFilter("")
+                        setStatusFilter(defaultStatusFilter)
+                        setPage(1)
+                      }}
+                    />
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>

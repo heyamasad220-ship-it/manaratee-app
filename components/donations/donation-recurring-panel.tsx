@@ -81,7 +81,11 @@ import {
 } from "@/lib/donations/recurring-donation-types"
 import { receivePaymentActionLabel } from "@/lib/donations/payment-admin-copy"
 import { getDonorProfilePath } from "@/lib/donations/donor-profile-path"
-import { TableColumnHeaderFilter, TableColumnHeaderSort } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+  TableColumnHeaderSort,
+} from "@/components/ui/table-column-header-filter"
 
 const REPORT_TABLE_COLSPAN = 10
 const CONTACT_TABLE_COLSPAN = 9
@@ -320,7 +324,8 @@ export function DonationRecurringPanel({
     actualRecurringRevenue: 0,
     upcomingThisMonth: 0,
   })
-  const [statusFilter, setStatusFilter] = useState(scopedDonorId ? "all" : "active")
+  const defaultStatusFilter = scopedDonorId ? "all" : "active"
+  const [statusFilter, setStatusFilter] = useState(defaultStatusFilter)
   const [categoryFundFilter, setCategoryFundFilter] = useState("all")
   const [frequencyFilter, setFrequencyFilter] = useState("all")
   const [sortKey, setSortKey] = useState<RecurringSortKey>("default")
@@ -458,6 +463,20 @@ export function DonationRecurringPanel({
     const timer = window.setTimeout(() => setDonorNameFilter(donorNameFilterInput.trim()), 300)
     return () => window.clearTimeout(timer)
   }, [donorNameFilterInput])
+
+  const columnFiltersActive =
+    Boolean(donorNameFilter || donorNameFilterInput.trim()) ||
+    categoryFundFilter !== "all" ||
+    frequencyFilter !== "all" ||
+    statusFilter !== defaultStatusFilter
+
+  function clearColumnFilters() {
+    setDonorNameFilter("")
+    setDonorNameFilterInput("")
+    setCategoryFundFilter("all")
+    setFrequencyFilter("all")
+    setStatusFilter(defaultStatusFilter)
+  }
 
   async function refreshAfterChange() {
     await loadData()
@@ -777,7 +796,11 @@ export function DonationRecurringPanel({
           <CardContent className="overflow-x-auto p-0">
             <Table className={contactScopedColumns ? "table-fixed w-full min-w-[720px]" : undefined}>
               <TableHeader>
-                <TableRow>
+                <TableRow
+                  className={
+                    columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+                  }
+                >
                   {contactScopedColumns ? (
                     <>
                       <TableHead className="w-[88px]">Type</TableHead>
@@ -916,7 +939,7 @@ export function DonationRecurringPanel({
                   <TableHead className={contactScopedColumns ? "w-[120px]" : undefined}>
                     <TableColumnHeaderFilter
                       label="Status"
-                      active={statusFilter !== "active"}
+                          active={statusFilter !== defaultStatusFilter}
                     >
                       {({ close }) => (
                         <Select
@@ -941,6 +964,9 @@ export function DonationRecurringPanel({
                     </TableColumnHeaderFilter>
                   </TableHead>
                   <TableHead className="w-[52px]" />
+                  {columnFiltersActive ? (
+                    <TableClearFiltersButton onClear={clearColumnFilters} />
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>

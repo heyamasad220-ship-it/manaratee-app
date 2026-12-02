@@ -34,7 +34,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import { ListPagination } from "@/components/ui/list-pagination"
 import {
   evaluateProgramApplicationsBatch,
@@ -524,7 +527,15 @@ export function DepartmentApplicationsPanel({
         <div className="overflow-x-auto rounded-lg border">
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow
+                className={
+                  Boolean(participantFilter.trim()) ||
+                  programFilter !== "all" ||
+                  applicantTypeFilter !== "all"
+                    ? "[&>th:nth-last-child(2)]:pr-16"
+                    : undefined
+                }
+              >
                 <TableHead className="w-10">
                   <Checkbox
                     checked={allSelected}
@@ -616,6 +627,18 @@ export function DepartmentApplicationsPanel({
                 <TableHead>Evaluation</TableHead>
                 <TableHead>Last Updated</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
+                {Boolean(participantFilter.trim()) ||
+                programFilter !== "all" ||
+                applicantTypeFilter !== "all" ? (
+                  <TableClearFiltersButton
+                    onClear={() => {
+                      setParticipantFilter("")
+                      setProgramFilter("all")
+                      setApplicantTypeFilter("all")
+                      setPage(1)
+                    }}
+                  />
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>

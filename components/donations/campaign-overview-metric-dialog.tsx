@@ -54,14 +54,14 @@ export function CampaignOverviewMetricDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="w-[min(96vw,56rem)] sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{detail?.title ?? "Overview"}</DialogTitle>
           <DialogDescription>{detail?.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[60vh] overflow-y-auto rounded-md border">
-          <Table>
+        <div className="max-h-[70vh] overflow-y-auto rounded-md border">
+          <Table containerClassName="overflow-x-visible">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -86,7 +86,7 @@ export function CampaignOverviewMetricDialog({
                   const canOpen = Boolean(onLineClick && (line.contactId || line.donorId))
                   return (
                     <TableRow key={`${line.method}-${line.id}`}>
-                      <TableCell className="font-medium">
+                      <TableCell className="whitespace-normal font-medium">
                         {canOpen ? (
                           <button
                             type="button"

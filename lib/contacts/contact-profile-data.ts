@@ -13,6 +13,7 @@ import {
   shouldIncludeInContactTimeline,
 } from "@/lib/contacts/contact-timeline-rules"
 import { getVenueRentalStatusLabel } from "@/lib/bookings/venue-rental-status"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import type { VenueRentalStatus } from "@/lib/bookings/venue-rental-types"
 import { getActiveFaAwardsByEnrollmentIds } from "@/lib/programs/fa-awards"
 import {
@@ -292,7 +293,7 @@ export async function fetchContactProfileData(
       module: "donations",
       activityType: "donation_made",
       title: payment.memo || "Donation",
-      subtitle: payment.source || undefined,
+      subtitle: payment.source ? formatPaymentSourceLabel(payment.source) : undefined,
       date: payment.payment_date,
       amount: Number(payment.amount) || 0,
       status: payment.status,

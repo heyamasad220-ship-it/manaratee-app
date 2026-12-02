@@ -32,6 +32,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ReceiptPreviewDialog } from "@/components/donations/payment-receipt-actions"
 import { formatPaymentStatusLabel } from "@/lib/donations/donation-status"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import type { PaymentReceiptPayload } from "@/lib/donations/receipt-types"
 import {
   generatePaymentReceiptAction,
@@ -510,7 +511,11 @@ export function DonorDonationHistoryTable({
                   </div>
                   <div>
                     <span className="text-muted-foreground">Method:</span>{" "}
-                    <span className="font-medium capitalize">{active.method}</span>
+                    <span className="font-medium">
+                      {active.method && active.method !== "Unknown"
+                        ? formatPaymentSourceLabel(active.method)
+                        : active.method || "—"}
+                    </span>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-muted-foreground">Memo:</span>{" "}
@@ -627,7 +632,11 @@ export function DonorDonationHistoryTable({
                   {donation.category}
                 </Badge>
               </td>
-              <td className="px-3 py-2 capitalize">{donation.method}</td>
+              <td className="px-3 py-2">
+                {donation.method && donation.method !== "Unknown"
+                  ? formatPaymentSourceLabel(donation.method)
+                  : donation.method || "—"}
+              </td>
               <td className="px-3 py-2">
                 <Badge variant="outline" className="whitespace-nowrap">
                   {formatPaymentStatusLabel(donation.status)}

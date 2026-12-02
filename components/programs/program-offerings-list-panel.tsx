@@ -44,7 +44,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import { formatOfferingEnrollmentLabel } from "@/lib/programs/program-catalog-capacity"
 import {
   getHierarchyLabels,
@@ -692,7 +695,14 @@ export function ProgramOfferingsListPanel({
           <div className="overflow-x-auto rounded-md border">
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow
+                  className={
+                    instructorFilter !== INSTRUCTOR_FILTER_ALL ||
+                    statusFilter !== STATUS_FILTER_ACTIVE
+                      ? "[&>th:nth-last-child(2)]:pr-16"
+                      : undefined
+                  }
+                >
                   <TableHead className="w-10">
                     <span className="sr-only">Reorder</span>
                   </TableHead>
@@ -771,6 +781,15 @@ export function ProgramOfferingsListPanel({
                   <TableHead className="w-12">
                     <span className="sr-only">Actions</span>
                   </TableHead>
+                  {instructorFilter !== INSTRUCTOR_FILTER_ALL ||
+                  statusFilter !== STATUS_FILTER_ACTIVE ? (
+                    <TableClearFiltersButton
+                      onClear={() => {
+                        setInstructorFilter(INSTRUCTOR_FILTER_ALL)
+                        setStatusFilter(STATUS_FILTER_ACTIVE)
+                      }}
+                    />
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>

@@ -27,7 +27,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import { contactProfileHref } from "@/lib/contacts/contact-profile-path"
 import {
   getReportHierarchyLabels,
@@ -312,6 +315,20 @@ export function ProgramsRegistrationsTable({
     setStatusFilter("active")
   }
 
+  const columnFiltersActive =
+    Boolean(participantFilter.trim() || participantFilterInput.trim()) ||
+    departmentFilter !== ALL ||
+    kindFilter !== "all" ||
+    programFilter !== ALL ||
+    offeringFilter !== ALL ||
+    statusFilter !== "active"
+
+  function clearColumnFilters() {
+    setParticipantFilterInput("")
+    setParticipantFilter("")
+    clearTopFilters()
+  }
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 px-4 pt-4 sm:grid-cols-2 sm:px-6 sm:pt-6">
@@ -482,7 +499,11 @@ export function ProgramsRegistrationsTable({
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow>
+            <TableRow
+              className={
+                columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+              }
+            >
               <TableHead>Registration date</TableHead>
               <TableHead>Contact</TableHead>
               <TableHead className="text-center"># Participants</TableHead>
@@ -531,6 +552,9 @@ export function ProgramsRegistrationsTable({
               <TableHead>Additional fees</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="w-[90px]">Actions</TableHead>
+              {columnFiltersActive ? (
+                <TableClearFiltersButton onClear={clearColumnFilters} />
+              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -33,7 +33,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import {
   Tooltip,
   TooltipContent,
@@ -404,6 +407,19 @@ export function VenueRentalPaymentsReport({
                         )}
                       </TableColumnHeaderFilter>
                     </TableHead>
+                    {Boolean(customerFilter.trim() || customerFilterInput.trim()) ||
+                    paymentStatusFilter !== "all" ||
+                    nextActionFilter !== "all" ? (
+                      <TableClearFiltersButton
+                        onClear={() => {
+                          setCustomerFilterInput("")
+                          setCustomerFilter("")
+                          setPaymentStatusFilter("all")
+                          setNextActionFilter("all")
+                          setPage(1)
+                        }}
+                      />
+                    ) : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>

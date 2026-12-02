@@ -57,6 +57,20 @@ const PAYMENT_SOURCE_LABELS: Record<PaymentSourceChannel, string> = {
   manual: "Manual",
 }
 
+/** Methods staff pick when recording or correcting a pledge payment. */
+export const PLEDGE_PAYMENT_METHOD_OPTIONS: Array<{
+  value: PaymentSourceChannel
+  label: string
+}> = [
+  { value: "cash", label: "Cash" },
+  { value: "check", label: "Check" },
+  { value: "ach", label: "ACH" },
+  { value: "zelle", label: "Zelle" },
+  { value: "venmo", label: "Venmo" },
+  { value: "paypal", label: "PayPal" },
+  { value: "stripe", label: "Stripe" },
+]
+
 export function formatPaymentSourceLabel(channel: string | null | undefined): string {
   const normalized = normalizePaymentSourceChannel(channel)
   return PAYMENT_SOURCE_LABELS[normalized]

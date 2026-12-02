@@ -411,7 +411,7 @@ export async function getPledgeForEditAction(pledgeId: string) {
         "campaigns(name)",
         "campaign_groups(name)",
         "solicitor:contacts!pledges_solicitor_contact_id_fkey(full_name)",
-        "payments(id, amount, refunded_amount, status, payment_date, source, memo)",
+        "payments(id, amount, refunded_amount, status, payment_date, source, source_type, memo)",
       ].join(", ")
     )
     .eq("id", pledgeId)
@@ -435,6 +435,7 @@ export async function getPledgeForEditAction(pledgeId: string) {
     status?: string | null
     payment_date?: string | null
     source?: string | null
+    source_type?: string | null
     memo?: string | null
   }>
   const amountPledged = Number(row.amount_pledged || 0)
@@ -458,6 +459,8 @@ export async function getPledgeForEditAction(pledgeId: string) {
       amount: payment.amount ?? 0,
       payment_date: payment.payment_date ?? null,
       source: payment.source ?? null,
+      source_type: payment.source_type ?? null,
+      status: payment.status ?? null,
       memo: payment.memo ?? null,
     })),
     pledge: {

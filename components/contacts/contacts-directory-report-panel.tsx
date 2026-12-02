@@ -42,7 +42,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter"
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter"
 import {
   DonationMetricCard,
   DonationMetricCardGrid,
@@ -440,11 +443,6 @@ function ContactDirectoryTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">Preview</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
-            {hasActiveFilters ? (
-              <Button type="button" variant="ghost" size="sm" onClick={onClearFilters}>
-                Clear filters
-              </Button>
-            ) : null}
             <p className="text-sm text-muted-foreground">
               {loading
                 ? "Loading..."
@@ -458,7 +456,9 @@ function ContactDirectoryTable({
       <CardContent className="p-0">
         <Table>
           <TableHeader>
-            <TableRow>
+            <TableRow
+              className={hasActiveFilters ? "[&>th:nth-last-child(2)]:pr-16" : undefined}
+            >
               <TableHead>
                 <TableColumnHeaderFilter
                   label="Contact"
@@ -507,6 +507,7 @@ function ContactDirectoryTable({
                 </TableColumnHeaderFilter>
               </TableHead>
               <TableHead>Last activity</TableHead>
+              {hasActiveFilters ? <TableClearFiltersButton onClear={onClearFilters} /> : null}
             </TableRow>
           </TableHeader>
           <TableBody>

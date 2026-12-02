@@ -11,6 +11,7 @@ import {
 } from "@/lib/donations/receipt-types"
 import { loadDonationReceiptSettings } from "@/lib/donations/receipt-settings"
 import { countsTowardGivingTotals, paymentNetAmount } from "@/lib/donations/payment-net-amount"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 
 type PaymentRow = {
   id: string
@@ -163,7 +164,7 @@ export async function buildPaymentReceiptPayload(
     taxId: settings.tax_id,
     paymentDate,
     amount: Number(payment.amount || 0),
-    paymentMethod: payment.source || "—",
+    paymentMethod: payment.source ? formatPaymentSourceLabel(payment.source) : "—",
     campaignName,
     fundName,
     taxDisclaimer:
@@ -238,7 +239,7 @@ export async function buildAnnualGivingStatementPayload(
           })
         : "—",
       amount,
-      paymentMethod: payment.source || "—",
+      paymentMethod: payment.source ? formatPaymentSourceLabel(payment.source) : "—",
       campaignName,
       fundName,
       memo: payment.memo,

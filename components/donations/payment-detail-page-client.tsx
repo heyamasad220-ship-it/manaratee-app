@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { contactProfileHref } from "@/lib/contacts/contact-profile-path"
 import { mapPaymentToDonationHistoryRow } from "@/lib/donations/payment-admin-capabilities"
 import { formatPaymentStatusLabel } from "@/lib/donations/donation-status"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import type { PaymentAdminRecord } from "@/lib/donations/payment-admin-types"
 import { getPaymentDetailPageDataAction } from "@/lib/donations/payment-admin-actions"
 
@@ -124,7 +125,9 @@ export function PaymentDetailPageClient({
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Method</p>
-            <p className="font-medium capitalize">{payment.source || "—"}</p>
+            <p className="font-medium">
+              {payment.source ? formatPaymentSourceLabel(payment.source) : "—"}
+            </p>
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Status</p>

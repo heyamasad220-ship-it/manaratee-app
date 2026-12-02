@@ -33,6 +33,7 @@ import {
   DonationMetricCardGrid,
 } from "@/components/donations/donation-metric-card"
 import { formatDonationCurrency } from "@/lib/donations/campaign-analytics"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -1134,7 +1135,7 @@ export function PaymentImportMatchWorkspace({
                                   sourceColors[payment.source] || "bg-slate-100 text-slate-700"
                                 )}
                               >
-                                {payment.source}
+                                {formatPaymentSourceLabel(payment.source)}
                               </Badge>
                             </div>
                             {(payment.importEmail || payment.importPhone) && (

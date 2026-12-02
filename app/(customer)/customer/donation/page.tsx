@@ -30,7 +30,11 @@ import {
   isOutstandingPledgeStatus,
   normalizePaymentStatus,
 } from "@/lib/donations/donation-status"
-import { normalizePaymentSourceChannel, isStripeCheckoutPaymentMethod } from "@/lib/donations/payment-source-channel"
+import {
+  formatPaymentSourceLabel,
+  normalizePaymentSourceChannel,
+  isStripeCheckoutPaymentMethod,
+} from "@/lib/donations/payment-source-channel"
 import {
   createOneTimeDonationCheckoutAction,
   createRecurringDonationCheckoutAction,
@@ -285,7 +289,9 @@ function mapPortalPaymentRow(
       categories,
       campaignRows
     ),
-    method: (payment.source as string) || "Unknown",
+    method: payment.source
+      ? formatPaymentSourceLabel(payment.source as string)
+      : "Unknown",
     status: formatPaymentStatusLabel(payment.status as string | null),
     paymentType: resolvePaymentTypeLabel(
       payment as {

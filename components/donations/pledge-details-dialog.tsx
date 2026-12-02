@@ -9,7 +9,11 @@ import {
   type DonationAttributionValue,
 } from "@/components/donations/donation-attribution-fields"
 import { CampaignGroupPicker } from "@/components/donations/campaign-group-picker"
-import { PaymentHistory } from "@/components/donations/payment-history"
+import {
+  PaymentHistory,
+  paymentDraftFromRow,
+  type PledgePaymentDraft,
+} from "@/components/donations/payment-history"
 import { PledgeContactPicker } from "@/components/donations/pledge-contact-picker"
 import { WishlistItemPicker } from "@/components/donations/wishlist-item-picker"
 import { Badge } from "@/components/ui/badge"
@@ -51,7 +55,11 @@ import {
   logPledgeContactNoteAction,
   type PledgeContactLogEntry,
 } from "@/lib/donations/pledge-reminder-actions"
-import { unallocatePaymentFromPledgeAction } from "@/lib/donations/payment-admin-actions"
+import {
+  unallocatePaymentFromPledgeAction,
+  updatePaymentAction,
+} from "@/lib/donations/payment-admin-actions"
+import { PLEDGE_PAYMENT_METHOD_OPTIONS } from "@/lib/donations/payment-source-channel"
 import { createClient } from "@/lib/supabase/client"
 import { getSelectedOrganizationIdClient } from "@/lib/organizations/get-selected-organization-id-client"
 import { cn } from "@/lib/utils"
@@ -72,6 +80,8 @@ type PaymentRow = {
   amount: number | string
   payment_date: string | null
   source: string | null
+  source_type?: string | null
+  status?: string | null
   memo: string | null
 }
 
@@ -109,6 +119,7 @@ export function PledgeDetailsDialog({
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [unallocatingPaymentId, setUnallocatingPaymentId] = useState<string | null>(null)
+  const [paymentDrafts, setPaymentDrafts] = useState<Record<string, PledgePaymentDraft>>({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [suggestedPaymentAmount, setSuggestedPaymentAmount] = useState(0)
 
@@ -174,6 +185,7 @@ export function PledgeDetailsDialog({
     setErrorMessage(null)
     setSuggestedPaymentAmount(0)
     setPayments([])
+    setPaymentDrafts({})
     setContactLog([])
     setContactLogNote("")
     setContactLogError(null)
@@ -232,6 +244,9 @@ export function PledgeDetailsDialog({
         setOrganizationId(result.organizationId)
         applyLoadedPledge(result.pledge)
         setPayments(result.payments)
+        setPaymentDrafts(
+          Object.fromEntries(result.payments.map((payment) => [payment.id, paymentDraftFromRow(payment)]))
+        )
         setLoading(false)
 
         const logResult = await listPledgeContactLogAction(id)
@@ -291,6 +306,32 @@ export function PledgeDetailsDialog({
     }
     await loadExisting(activePledgeId)
     onSaved?.(activePledgeId)
+  }
+
+  async function persistPaymentEdits() {
+    for (const payment of payments) {
+      const draft = paymentDrafts[payment.id]
+      if (!draft) continue
+      const original = paymentDraftFromRow(payment)
+      const locked = String(payment.source_type || "").toLowerCase() === "processor"
+      const memoChanged = draft.memo !== original.memo
+      const detailsChanged =
+        !locked &&
+        (draft.amount !== original.amount ||
+          draft.paymentDate !== original.paymentDate ||
+          draft.source !== original.source)
+      if (!memoChanged && !detailsChanged) continue
+
+      const result = await updatePaymentAction({
+        paymentId: payment.id,
+        amount: detailsChanged ? Number(draft.amount) : undefined,
+        paymentDate: detailsChanged ? draft.paymentDate : undefined,
+        source: detailsChanged ? draft.source : undefined,
+        memo: memoChanged ? draft.memo : undefined,
+      })
+      if (!result.success) return result.error
+    }
+    return null
   }
 
   useEffect(() => {
@@ -432,6 +473,14 @@ export function PledgeDetailsDialog({
     const savedId = await persistPledgeRecord()
     if (!savedId) {
       setSaving(false)
+      return
+    }
+
+    const paymentError = await persistPaymentEdits()
+    if (paymentError) {
+      setSaving(false)
+      setErrorMessage(paymentError)
+      onSaved?.(savedId)
       return
     }
 
@@ -774,13 +823,11 @@ export function PledgeDetailsDialog({
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="cash">Cash</SelectItem>
-                                  <SelectItem value="check">Check</SelectItem>
-                                  <SelectItem value="ach">ACH</SelectItem>
-                                  <SelectItem value="zelle">Zelle</SelectItem>
-                                  <SelectItem value="venmo">Venmo</SelectItem>
-                                  <SelectItem value="paypal">PayPal</SelectItem>
-                                  <SelectItem value="stripe">Stripe</SelectItem>
+                                  {PLEDGE_PAYMENT_METHOD_OPTIONS.map((option) => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
                                 </SelectContent>
                               </Select>
                             </div>
@@ -808,9 +855,15 @@ export function PledgeDetailsDialog({
 
                     <PaymentHistory
                       payments={payments}
+                      drafts={paymentDrafts}
                       canUnallocate={canManage}
                       unallocatingId={unallocatingPaymentId}
                       onUnallocate={(paymentId) => void handleUnallocatePayment(paymentId)}
+                      canEdit={canManage}
+                      disabled={saving}
+                      onDraftChange={(paymentId, draft) =>
+                        setPaymentDrafts((current) => ({ ...current, [paymentId]: draft }))
+                      }
                     />
                   </>
                 ) : null}

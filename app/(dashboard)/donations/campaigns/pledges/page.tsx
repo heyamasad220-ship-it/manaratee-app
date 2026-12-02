@@ -34,6 +34,8 @@ import { Plus, Columns3, Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PledgeDonorSubline } from "@/components/donations/pledge-donor-subline";
 import { PledgeDetailsDialog } from "@/components/donations/pledge-details-dialog";
+import { ContactProfileDialog } from "@/components/contacts/contact-profile-dialog";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import {
   PledgeSummaryMetricCards,
   type PledgeSummaryMetrics,
@@ -75,7 +77,10 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-import { TableColumnHeaderFilter } from "@/components/ui/table-column-header-filter";
+import {
+  TableClearFiltersButton,
+  TableColumnHeaderFilter,
+} from "@/components/ui/table-column-header-filter";
 
 interface Pledge {
   id: string;
@@ -321,6 +326,8 @@ export function PledgesLedger({
   const [detailsProspectId, setDetailsProspectId] = useState<string | null>(null);
   const [detailsCampaignId, setDetailsCampaignId] = useState<string | null>(null);
   const [detailsContactId, setDetailsContactId] = useState<string | null>(null);
+  const [contactProfileId, setContactProfileId] = useState<string | null>(null);
+  const [showContactProfile, setShowContactProfile] = useState(false);
 
   async function getOrgIdForCurrentUser() {
     const {
@@ -363,6 +370,28 @@ export function PledgesLedger({
           name: String(campaign.name),
         }))
     );
+  }
+
+  async function openDonorProfile(pledge: Pledge) {
+    let contactId = pledge.contactId;
+
+    if (!contactId && pledge.donorId) {
+      const { data: donorRow } = await supabase
+        .from("donors")
+        .select("contact_id")
+        .eq("id", pledge.donorId)
+        .maybeSingle();
+
+      contactId = (donorRow?.contact_id as string | null) ?? null;
+    }
+
+    if (!contactId) {
+      alert("No contact profile is linked to this donor yet.");
+      return;
+    }
+
+    setContactProfileId(contactId);
+    setShowContactProfile(true);
   }
 
   function pledgeListFilters() {
@@ -612,6 +641,19 @@ export function PledgesLedger({
     }
   }
 
+  const columnFiltersActive =
+    Boolean(donorNameFilter.trim() || donorNameFilterInput.trim()) ||
+    statusFilter !== "Open" ||
+    (!lockedCampaignId && campaignFilter !== "all");
+
+  function clearColumnFilters() {
+    setDonorNameFilter("");
+    setDonorNameFilterInput("");
+    setStatusFilter("Open");
+    if (!lockedCampaignId) setCampaignFilter("all");
+    setPage(1);
+  }
+
   const getStatusBadge = (status: PledgeDisplayStatus) => {
     switch (status) {
       case "Open":
@@ -660,7 +702,13 @@ export function PledgesLedger({
           <CardContent className="min-h-0 flex-1 overflow-auto p-0">
             <Table containerClassName="overflow-visible">
               <TableHeader className="sticky top-0 z-20 bg-card [&_th]:bg-card">
-                <TableRow className="hover:bg-transparent">
+                <TableRow
+                  className={
+                    columnFiltersActive
+                      ? "hover:bg-transparent [&>th:nth-last-child(2)]:pr-16"
+                      : "hover:bg-transparent"
+                  }
+                >
                   {visibleColumnSet.has("donor") ? (
                   <TableHead>
                     <TableColumnHeaderFilter
@@ -752,6 +800,9 @@ export function PledgesLedger({
                   {visibleColumnSet.has("callText") ? <TableHead>Call / text</TableHead> : null}
                   {visibleColumnSet.has("lastContact") ? <TableHead>Last contact</TableHead> : null}
                   {visibleColumnSet.has("notes") ? <TableHead>Notes</TableHead> : null}
+                  {columnFiltersActive ? (
+                    <TableClearFiltersButton onClear={clearColumnFilters} />
+                  ) : null}
                 </TableRow>
               </TableHeader>
 
@@ -784,7 +835,37 @@ export function PledgesLedger({
                       {visibleColumnSet.has("donor") ? (
                       <TableCell>
                         <div>
-                          <span className="font-medium text-primary">{pledge.donorName}</span>
+                          <HoverCard openDelay={250} closeDelay={120}>
+                            <HoverCardTrigger asChild>
+                              <span className="font-medium text-primary underline-offset-4 hover:underline">
+                                {pledge.donorName}
+                              </span>
+                            </HoverCardTrigger>
+                            <HoverCardContent
+                              align="start"
+                              className="w-56"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <p className="font-medium">{pledge.donorName}</p>
+                              {pledge.contactId || pledge.donorId ? (
+                                <Button
+                                  type="button"
+                                  variant="link"
+                                  className="mt-1 h-auto px-0"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void openDonorProfile(pledge);
+                                  }}
+                                >
+                                  Open profile
+                                </Button>
+                              ) : (
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  No contact profile is linked yet.
+                                </p>
+                              )}
+                            </HoverCardContent>
+                          </HoverCard>
                           <PledgeDonorSubline
                             contactType={pledge.contactType}
                             primaryContactName={pledge.primaryContactName}
@@ -967,6 +1048,15 @@ export function PledgesLedger({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ContactProfileDialog
+        contactId={contactProfileId}
+        open={showContactProfile}
+        onOpenChange={setShowContactProfile}
+        onContactUpdated={() => {
+          void fetchPledges();
+        }}
+      />
 
       <PledgeDetailsDialog
         open={detailsOpen}

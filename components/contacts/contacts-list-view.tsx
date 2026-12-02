@@ -78,6 +78,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ListPagination } from "@/components/ui/list-pagination"
 import {
+  TableClearFiltersButton,
   TableColumnHeaderFilter,
   TableColumnHeaderSort,
 } from "@/components/ui/table-column-header-filter"
@@ -879,6 +880,35 @@ export function ContactsListView({
     return () => window.clearTimeout(timer)
   }, [businessNameFilterInput, vendorNetworkLayout])
 
+  const vendorColumnFiltersActive =
+    vendorNetworkLayout &&
+    (Boolean(
+      businessNameFilter.trim() ||
+        businessNameFilterInput.trim() ||
+        contactColumnFilter.trim() ||
+        contactColumnFilterInput.trim() ||
+        phoneFilter.trim() ||
+        phoneFilterInput.trim() ||
+        emailFilter.trim() ||
+        emailFilterInput.trim()
+    ) ||
+      vendorTypeFilters.length > 0 ||
+      statusFilter !== "Active")
+
+  function clearVendorColumnFilters() {
+    setBusinessNameFilterInput("")
+    setBusinessNameFilter("")
+    setContactColumnFilterInput("")
+    setContactColumnFilter("")
+    setPhoneFilterInput("")
+    setPhoneFilter("")
+    setEmailFilterInput("")
+    setEmailFilter("")
+    setVendorTypeFilters([])
+    setVendorTypeDraft([])
+    setStatusFilter("Active")
+  }
+
   useEffect(() => {
     if (!vendorNetworkLayout) return
 
@@ -1379,7 +1409,11 @@ export function ContactsListView({
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow
+                className={
+                  vendorColumnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+                }
+              >
                 <TableHead>
                   {vendorNetworkLayout ? (
                     <VendorTextColumnFilter
@@ -1572,6 +1606,9 @@ export function ContactsListView({
                 {!vendorNetworkLayout && (
                   <TableHead className="w-[80px] text-right">Actions</TableHead>
                 )}
+                {vendorColumnFiltersActive ? (
+                  <TableClearFiltersButton onClear={clearVendorColumnFilters} />
+                ) : null}
               </TableRow>
             </TableHeader>
 

@@ -42,6 +42,7 @@ import {
 } from "@/lib/donations/donation-reports-actions"
 import { donationReceiptsHref } from "@/lib/donations/donation-payment-paths"
 import { formatDonationCurrency } from "@/lib/donations/campaign-analytics"
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import { clearSelectedOrganizationIdCache } from "@/lib/current-organization"
 import { cn } from "@/lib/utils"
 
@@ -330,8 +331,8 @@ export function DonationReceiptsWorkspace() {
                         <TableCell>{formatDate(row.paymentDate || row.createdAt)}</TableCell>
                         <TableCell className="font-medium">{row.donorName}</TableCell>
                         <TableCell>{formatDonationCurrency(row.amount)}</TableCell>
-                        <TableCell className="capitalize text-muted-foreground">
-                          {row.paymentSource || "—"}
+                        <TableCell className="text-muted-foreground">
+                          {row.paymentSource ? formatPaymentSourceLabel(row.paymentSource) : "—"}
                         </TableCell>
                         <TableCell>{row.receiptNumber || "—"}</TableCell>
                         <TableCell>

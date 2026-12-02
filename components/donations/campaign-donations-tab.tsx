@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
+  TableClearFiltersButton,
   TableColumnHeaderFilter,
   TableColumnHeaderSort,
 } from "@/components/ui/table-column-header-filter"
@@ -196,6 +197,16 @@ export function CampaignDonationsTab({
   const [pledgeFilter, setPledgeFilter] = useState<PledgePaymentFilter>("all")
   const [listView, setListView] = useState<DonationListView>("one-time")
   const paymentView: DonationListView = mode === "transactions" ? "all" : listView
+  const columnFiltersActive =
+    Boolean(donorNameQuery.trim()) || methodFilter !== "all" || pledgeFilter !== "all"
+
+  function clearColumnFilters() {
+    setDonorNameQuery("")
+    setMethodFilter("all")
+    setPledgeFilter("all")
+    setPage(1)
+  }
+
   const [page, setPage] = useState(1)
   const [recurringPage, setRecurringPage] = useState(1)
 
@@ -614,7 +625,11 @@ export function CampaignDonationsTab({
         <CardContent className="h-full min-h-0 p-0">
           <Table containerClassName="h-full overflow-auto">
             <TableHeader className="sticky top-0 z-10 bg-card [&_th]:bg-card">
-              <TableRow>
+              <TableRow
+                className={
+                  columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+                }
+              >
                 <TableHead>Date</TableHead>
                 <TableHead>
                   <TableColumnHeaderFilter
@@ -732,6 +747,9 @@ export function CampaignDonationsTab({
                   )}
                 </TableHead>
                 <TableHead>Status</TableHead>
+                {columnFiltersActive ? (
+                  <TableClearFiltersButton onClear={clearColumnFilters} />
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>

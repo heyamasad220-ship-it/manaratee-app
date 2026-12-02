@@ -71,6 +71,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  TableClearFiltersButton,
   TableColumnHeaderFilter,
   TableColumnHeaderSort,
 } from "@/components/ui/table-column-header-filter"
@@ -382,12 +383,16 @@ function ContactsCrmListInner({
         ? `Showing ${rangeEnd.toLocaleString()} of ${total.toLocaleString()} ${entityLabel.toLowerCase()}`
         : `Showing ${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()} of ${total.toLocaleString()} ${entityLabel.toLowerCase()}`
 
+  const columnFiltersActive =
+    Boolean(searchQuery.trim() || debouncedSearch.trim() || entityNameFilter || entityNameFilterInput.trim()) ||
+    roleFilter !== "all" ||
+    (!lockedRecordType && recordTypeFilter !== "all")
+
   function clearFilters() {
     setSearchQuery("")
     setDebouncedSearch("")
     setEntityNameFilterInput("")
     setEntityNameFilter("")
-    setEntitySortKey("recent")
     setRoleFilter("all")
     if (!lockedRecordType) {
       setRecordTypeFilter("all")
@@ -676,7 +681,11 @@ function ContactsCrmListInner({
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow
+                className={
+                  columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
+                }
+              >
                 <TableHead>
                   {usesEntityColumnControls ? (
                     <TableColumnHeaderFilter
@@ -724,6 +733,9 @@ function ContactsCrmListInner({
                 {!lockedRecordType && (
                   <TableHead className="hidden xl:table-cell">Type</TableHead>
                 )}
+                {columnFiltersActive ? (
+                  <TableClearFiltersButton onClear={clearFilters} />
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>

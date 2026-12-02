@@ -1,3 +1,5 @@
+import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
+
 type Payment = {
   id: string
   amount: number | string
@@ -74,7 +76,9 @@ export default function PaymentHistory({ payments }: PaymentHistoryProps) {
                 <td className="p-3 font-medium">
                   {formatCurrency(payment.amount)}
                 </td>
-                <td className="p-3 capitalize">{payment.source || "—"}</td>
+                <td className="p-3">
+                  {payment.source ? formatPaymentSourceLabel(payment.source) : "—"}
+                </td>
                 <td className="p-3">{payment.memo || "—"}</td>
               </tr>
             ))}
