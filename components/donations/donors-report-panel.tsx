@@ -69,8 +69,6 @@ import {
   type DonorGivingReportColumnId,
 } from "@/lib/donations/donor-giving-report-columns"
 import { Columns3, Download, DollarSign, FileText, Gift, Users } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { STAFF_MAIN_CONTENT_STICKY_TOP_CLASS } from "@/lib/layout/staff-dashboard-chrome"
 
 const TAX_YEAR_OPTIONS = [0, 1, 2, 3, 4].map((offset) => new Date().getFullYear() - offset)
 
@@ -93,7 +91,6 @@ const LAST_GIFT_FILTER_OPTIONS: { value: DonorReportLastGiftFilter; label: strin
   { value: "active_12m", label: "Gift within last 12 months" },
   { value: "lapsed_12m", label: "No gift in 12+ months" },
   { value: "lapsed_24m", label: "No gift in 24+ months" },
-  { value: "never", label: "Never gave" },
 ]
 
 function formatLastGiftFilterLabel(filter: DonorReportLastGiftFilter) {
@@ -480,13 +477,8 @@ export function DonorsReportPanel() {
   )
 
   return (
-    <div className="flex flex-col gap-3 p-6">
-      <div
-        className={cn(
-          "sticky z-30 -mx-6 space-y-3 border-b border-border bg-background px-6 pb-3 pt-6",
-          STAFF_MAIN_CONTENT_STICKY_TOP_CLASS
-        )}
-      >
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden p-6">
+      <div className="shrink-0 space-y-3 border-b border-border pb-3">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">Donor Giving</h2>
@@ -534,8 +526,8 @@ export function DonorsReportPanel() {
       )}
       </div>
 
-      <Card className="gap-0 py-0">
-        <div className="flex flex-wrap items-center gap-3 px-4 py-2">
+      <Card className="mt-3 flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-2">
           <Input
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
@@ -547,9 +539,9 @@ export function DonorsReportPanel() {
             {total > 0 ? `${rangeStart}–${rangeEnd} of ${total}` : "No donors"}
           </span>
         </div>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
+        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
+          <Table containerClassName="overflow-visible">
+            <TableHeader className="sticky top-0 z-20 bg-card [&_th]:bg-card">
               <TableRow
                 className={
                   columnFiltersActive ? "[&>th:nth-last-child(2)]:pr-16" : undefined
@@ -767,6 +759,7 @@ export function DonorsReportPanel() {
       </Dialog>
 
       <ListPagination
+        className="shrink-0"
         page={page}
         pageSize={pageSize}
         total={total}

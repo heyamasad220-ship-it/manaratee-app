@@ -30,8 +30,14 @@ export function DonationReportsChrome({
 
   return (
     <DonationReportsCanManageContext.Provider value={canManage}>
-      {isDonorsPath(pathname) ? <Header title="Donors" /> : null}
-      {children}
+      {isDonorsPath(pathname) ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <Header title="Donors" />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+        </div>
+      ) : (
+        children
+      )}
     </DonationReportsCanManageContext.Provider>
   )
 }
