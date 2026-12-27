@@ -451,6 +451,8 @@ npm run validate:donations-security
 
 **Analytical views (migration `097_donations_views.sql`):** `pledge_status_view`, `donor_summary_view` with `security_invoker = true` (RLS on underlying tables applies). `donor_summary_view` includes `contact_id` (patch `116_donor_summary_view_contact_id.sql`) for payment contact matching.
 
+**Donation refund statuses (migration `318_payments_refund_statuses.sql`):** `payments_status_check` also allows `refunded`, `partially_refunded` and `voided`. Existing allowed statuses are kept.
+
 **Pilot blocker view fixes (migration `119_donations_pilot_blocker_views.sql`):** `pledge_status_view` excludes voided payments from pledge balances; cancelled pledges expose `calculated_status = cancelled` and `balance_remaining = 0`. `donor_summary_view` excludes voided from `total_donations`.
 
 **Pledge payment plans (migration `158_pledge_payment_plan.sql`):** `pledges.installment_amount`, `total_payments`, `first_payment_date`, `next_payment_date`. `pledge_status_view` exposes the new columns. Staff **Pledge Details** writes these columns when creating or editing a monthly / quarterly / yearly pledge (first payment date plus installment count or end date). Customer portal **New Pledge** still writes only campaign + total; payment plans can be added later via **Set Up Payment Plan**. Migration `159_customer_pledge_plan_update.sql` allows customers to UPDATE their own pledges for plan fields.

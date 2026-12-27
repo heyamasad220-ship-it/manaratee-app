@@ -7,6 +7,7 @@ import { maybeAutoGenerateAndEmailPaymentReceipt } from "@/lib/donations/stripe/
 import {
   mapStripeSubscriptionStatus,
   resolveInvoiceSubscriptionId,
+  resolveInvoiceSubscriptionMetadata,
   resolveStripeCustomerId,
   resolveStripePaymentIntentId,
   resolveStripeSubscriptionId,
@@ -19,7 +20,11 @@ import type {
   RecurringSubscriptionLinkResult,
 } from "@/lib/donations/stripe/types"
 import { markCheckoutSessionStatus } from "@/lib/donations/stripe/checkout-session-utils"
-import { applyRecurringPlanAfterSuccessfulCharge } from "@/lib/donations/recurring-plan-progress"
+import {
+  applyRecurringPlanAfterSuccessfulCharge,
+  completeRecurringPlanIfPaid,
+} from "@/lib/donations/recurring-plan-progress"
+import { findInvoicePaymentIntentId } from "@/lib/donations/stripe/invoice-payment"
 import { recordChargeFailureFromInvoice } from "@/lib/donations/stripe/record-charge-failure"
 import type { RecurringFrequency } from "@/lib/donations/recurring-donation-types"
 
@@ -245,6 +250,18 @@ async function syncRecurringDonationAffiliation(
   })
 }
 
+/** A retried invoice may have saved its payment but not finished closing the plan. */
+async function finishPlanForExistingPayment(supabase: SupabaseClient, planId: string | null) {
+  const plan = planId ? await loadRecurringPlan(supabase, { planId }) : null
+  if (!plan || plan.status === "completed" || plan.status === "cancelled") return
+  await completeRecurringPlanIfPaid(supabase, {
+    organizationId: plan.organization_id,
+    planId: plan.id,
+    goalAmount: plan.goal_amount,
+    pledgeId: plan.pledge_id,
+  })
+}
+
 export async function insertProcessorPaymentFromInvoice(
   supabase: SupabaseClient,
   invoice: Stripe.Invoice,
@@ -270,6 +287,7 @@ export async function insertProcessorPaymentFromInvoice(
     .maybeSingle()
 
   if (existingByInvoice?.id) {
+    await finishPlanForExistingPayment(supabase, existingByInvoice.recurring_donation_plan_id)
     await syncRecurringDonationAffiliation(supabase, {
       planId: existingByInvoice.recurring_donation_plan_id as string,
       metadata,
@@ -283,7 +301,7 @@ export async function insertProcessorPaymentFromInvoice(
     }
   }
 
-  const paymentIntentId = resolveStripePaymentIntentId(invoice)
+  let paymentIntentId = resolveStripePaymentIntentId(invoice)
   if (paymentIntentId) {
     const { data: existingByIntent } = await supabase
       .from("payments")
@@ -307,14 +325,28 @@ export async function insertProcessorPaymentFromInvoice(
   }
 
   const subscriptionMetadata = parseDonationCheckoutMetadata(
-    (typeof rawInvoice.subscription === "object" && rawInvoice.subscription
-      ? (rawInvoice.subscription.metadata ?? {})
-      : {}) as Record<string, string>
+    resolveInvoiceSubscriptionMetadata(invoice)
   )
 
   const plan = await resolvePlanForInvoice(supabase, invoice, metadata ?? subscriptionMetadata)
   if (!plan?.id) {
     return { handled: false, reason: "plan_not_found" }
+  }
+
+  if (!paymentIntentId) {
+    try {
+      paymentIntentId = await findInvoicePaymentIntentId(supabase, {
+        organizationId: plan.organization_id,
+        invoiceId: invoice.id,
+      })
+    } catch (error) {
+      // The gift must still be recorded. The id is looked up again if it is ever refunded.
+      console.warn(
+        `[stripe-webhook] payment id not found for invoice ${invoice.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
+    }
   }
 
   const paymentDate = invoice.status_transitions?.paid_at
@@ -446,7 +478,14 @@ export async function handleSubscriptionUpdated(
     return { handled: false as const, reason: "plan_not_found" }
   }
 
-  const mappedStatus = mapStripeSubscriptionStatus(subscription.status)
+  // Stripe keeps a paused subscription "active" and marks the pause separately. A plan
+  // that is already finished stays finished.
+  const mappedStatus =
+    plan.status === "completed"
+      ? ("completed" as const)
+      : subscription.pause_collection
+        ? ("paused" as const)
+        : mapStripeSubscriptionStatus(subscription.status)
   const nextPaymentDate =
     stripePeriodEndToDateOnly(resolveSubscriptionPeriodEnd(subscription)) ??
     plan.next_payment_date
@@ -482,9 +521,14 @@ export async function handleSubscriptionDeleted(
     return { handled: false as const, reason: "plan_not_found" }
   }
 
+  // Finishing a plan also ends its subscription; that is not a cancellation.
+  if (plan.status === "completed") {
+    return { handled: true as const, planId: plan.id, status: "completed" as const }
+  }
+
   await supabase
     .from("recurring_donation_plans")
-    .update({ status: "cancelled" })
+    .update({ status: "cancelled", end_date: new Date().toISOString().slice(0, 10) })
     .eq("id", plan.id)
     .eq("organization_id", plan.organization_id)
 

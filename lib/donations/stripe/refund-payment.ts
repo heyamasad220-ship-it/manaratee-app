@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type Stripe from "stripe"
 
+import { findInvoicePaymentIntentId } from "@/lib/donations/stripe/invoice-payment"
 import {
   paymentNetAmount,
   resolvePaymentStatusAfterRefund,
@@ -15,6 +16,38 @@ export type PaymentRefundRow = {
   pledge_id: string | null
   stripe_payment_intent_id: string | null
   stripe_charge_id: string | null
+  stripe_invoice_id: string | null
+}
+
+/**
+ * Recurring gifts recorded before the payment id was saved only know their invoice.
+ * Look the id up and save it before refunding, so Stripe's refund message matches too.
+ */
+export async function ensureStripePaymentId(
+  supabase: SupabaseClient,
+  payment: PaymentRefundRow,
+  stripeOverride?: Stripe
+): Promise<PaymentRefundRow> {
+  if (payment.stripe_payment_intent_id || payment.stripe_charge_id) return payment
+
+  const paymentIntentId = payment.stripe_invoice_id
+    ? await findInvoicePaymentIntentId(
+        supabase,
+        { organizationId: payment.organization_id, invoiceId: payment.stripe_invoice_id },
+        stripeOverride
+      )
+    : null
+  if (!paymentIntentId) {
+    throw new Error("Stripe could not find this payment, so nothing was refunded.")
+  }
+
+  const { error } = await supabase
+    .from("payments")
+    .update({ stripe_payment_intent_id: paymentIntentId })
+    .eq("id", payment.id)
+  if (error) throw new Error(error.message)
+
+  return { ...payment, stripe_payment_intent_id: paymentIntentId }
 }
 
 export async function loadPaymentForRefund(
@@ -24,7 +57,7 @@ export async function loadPaymentForRefund(
   const { data, error } = await supabase
     .from("payments")
     .select(
-      "id, organization_id, amount, refunded_amount, status, pledge_id, stripe_payment_intent_id, stripe_charge_id"
+      "id, organization_id, amount, refunded_amount, status, pledge_id, stripe_payment_intent_id, stripe_charge_id, stripe_invoice_id"
     )
     .eq("id", paymentId)
     .maybeSingle()
@@ -41,6 +74,7 @@ export async function loadPaymentForRefund(
     pledge_id: data.pledge_id,
     stripe_payment_intent_id: data.stripe_payment_intent_id,
     stripe_charge_id: data.stripe_charge_id,
+    stripe_invoice_id: data.stripe_invoice_id,
   }
 }
 

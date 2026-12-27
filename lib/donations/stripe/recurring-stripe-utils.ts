@@ -68,6 +68,31 @@ export function resolveInvoiceSubscriptionId(invoice: Stripe.Invoice): string | 
   return resolveStripeSubscriptionId(raw.parent?.subscription_details?.subscription)
 }
 
+/**
+ * The details saved at checkout. Stripe copies them onto the invoice's subscription
+ * details, not onto invoice.metadata, so the plan can be found even when the invoice
+ * arrives before "checkout.session.completed".
+ */
+export function resolveInvoiceSubscriptionMetadata(
+  invoice: Stripe.Invoice
+): Record<string, string> {
+  const raw = invoice as unknown as {
+    subscription?: string | { metadata?: Record<string, string> | null } | null
+    subscription_details?: { metadata?: Record<string, string> | null } | null
+    parent?: {
+      subscription_details?: { metadata?: Record<string, string> | null } | null
+    } | null
+  }
+  const expanded = typeof raw.subscription === "object" ? raw.subscription?.metadata : null
+
+  return (
+    raw.parent?.subscription_details?.metadata ??
+    raw.subscription_details?.metadata ??
+    expanded ??
+    {}
+  )
+}
+
 export function resolveStripeCustomerId(
   value: string | Stripe.Customer | Stripe.DeletedCustomer | null | undefined
 ): string | null {

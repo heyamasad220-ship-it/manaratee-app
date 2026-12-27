@@ -38,6 +38,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -337,6 +346,8 @@ export function DonationRecurringPanel({
   const [editingPlan, setEditingPlan] = useState<RecurringPlanWithDonor | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<RecurringPlanWithDonor | null>(null)
   const [saving, setSaving] = useState(false)
+  const [planToCancel, setPlanToCancel] = useState<RecurringPlanWithDonor | null>(null)
+  const [cancelling, setCancelling] = useState(false)
   const [cardMethodsLoading, setCardMethodsLoading] = useState(false)
   const [contactPaymentMethods, setContactPaymentMethods] = useState<ContactPaymentMethodRow[]>([])
   const [selectedContactPaymentMethodId, setSelectedContactPaymentMethodId] = useState("none")
@@ -681,6 +692,17 @@ export function DonationRecurringPanel({
       return
     }
     await refreshAfterChange()
+  }
+
+  async function confirmCancelPlan() {
+    if (!planToCancel) return
+    setCancelling(true)
+    try {
+      await handleStatusChange(planToCancel.id, "cancelled")
+    } finally {
+      setCancelling(false)
+      setPlanToCancel(null)
+    }
   }
 
   function openViewPlan(plan: RecurringPlanWithDonor) {
@@ -1098,7 +1120,8 @@ export function DonationRecurringPanel({
                                   plan.status === "paused" ||
                                   plan.status === "past_due") && (
                                   <DropdownMenuItem
-                                    onClick={() => void handleStatusChange(plan.id, "cancelled")}
+                                    className="text-destructive focus:text-destructive"
+                                    onClick={() => setPlanToCancel(plan)}
                                   >
                                     Cancel Plan
                                   </DropdownMenuItem>
@@ -1444,6 +1467,39 @@ export function DonationRecurringPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={planToCancel != null}
+        onOpenChange={(open) => {
+          if (!open && !cancelling) setPlanToCancel(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this recurring plan?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {planToCancel
+                ? `${planToCancel.donor_name || "This donor"}: ${formatCurrency(planToCancel.amount)}, ${formatRecurringFrequencyLabel(planToCancel.frequency).toLowerCase()}. `
+                : null}
+              {planToCancel?.external_processor === "stripe"
+                ? "Stripe will stop charging the donor. "
+                : null}
+              A cancelled plan cannot be restarted; a new one would have to be set up. Payments
+              already received are kept. To stop for a while, pause the plan instead.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelling}>Keep Plan</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={cancelling}
+              onClick={() => void confirmCancelPlan()}
+            >
+              {cancelling ? "Cancelling..." : "Yes, Cancel Plan"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

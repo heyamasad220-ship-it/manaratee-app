@@ -131,7 +131,7 @@ export async function buildPaymentReceiptPayload(
   const { data: payment, error } = await supabase
     .from("payments")
     .select(
-      "id, organization_id, donor_id, contact_id, pledge_id, campaign_id, category_id, subcategory_id, sender_name, amount, payment_date, source, status, memo"
+      "id, organization_id, donor_id, contact_id, pledge_id, campaign_id, category_id, subcategory_id, sender_name, amount, refunded_amount, payment_date, source, status, memo"
     )
     .eq("id", paymentId)
     .single()
@@ -142,6 +142,9 @@ export async function buildPaymentReceiptPayload(
 
   if (isVoidedPaymentForReceipt(payment.status)) {
     throw new Error("Voided payments cannot generate receipts")
+  }
+  if (!countsTowardGivingTotals(payment)) {
+    throw new Error("This gift was fully refunded, so there is nothing to give a receipt for.")
   }
 
   const donor = await resolveDonorName(supabase, payment as PaymentRow)
@@ -163,7 +166,7 @@ export async function buildPaymentReceiptPayload(
     organizationAddress: formatOrganizationAddress(settings),
     taxId: settings.tax_id,
     paymentDate,
-    amount: Number(payment.amount || 0),
+    amount: paymentNetAmount(payment.amount, payment.refunded_amount),
     paymentMethod: payment.source ? formatPaymentSourceLabel(payment.source) : "—",
     campaignName,
     fundName,
@@ -208,7 +211,7 @@ export async function buildAnnualGivingStatementPayload(
   const { data: payments, error } = await supabase
     .from("payments")
     .select(
-      "id, donor_id, contact_id, pledge_id, campaign_id, category_id, subcategory_id, sender_name, amount, payment_date, source, status, memo"
+      "id, donor_id, contact_id, pledge_id, campaign_id, category_id, subcategory_id, sender_name, amount, refunded_amount, payment_date, source, status, memo"
     )
     .eq("organization_id", organizationId)
     .eq("donor_id", donorId)
@@ -222,12 +225,14 @@ export async function buildAnnualGivingStatementPayload(
   let totalGiving = 0
 
   for (const payment of payments || []) {
-    if (isVoidedPaymentForReceipt(payment.status)) continue
+    // Statements show what the organization kept: voided and fully refunded gifts are
+    // left out, and partly refunded gifts are listed at the net amount.
+    if (!countsTowardGivingTotals(payment)) continue
     const { campaignName, fundName } = await resolveCampaignAndFund(
       supabase,
       payment as PaymentRow
     )
-    const amount = Number(payment.amount || 0)
+    const amount = paymentNetAmount(payment.amount, payment.refunded_amount)
     totalGiving += amount
     lineItems.push({
       paymentId: payment.id,
@@ -302,27 +307,92 @@ export async function computeDonorGivingTotals(
   }
 }
 
+async function loadUsedReceiptNumbers(
+  supabase: SupabaseClient,
+  organizationId: string
+): Promise<Set<string>> {
+  const used = new Set<string>()
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from("donation_receipts")
+      .select("receipt_number")
+      .eq("organization_id", organizationId)
+      .order("receipt_number", { ascending: true })
+      .range(from, from + 999)
+    if (error) throw new Error(error.message)
+    for (const row of data || []) used.add(String(row.receipt_number))
+    if ((data || []).length < 1000) return used
+  }
+}
+
+/**
+ * Reserve the next receipt number. Two receipts created at the same moment never share
+ * one: the counter only moves if nobody else moved it first, otherwise this tries again.
+ * Works before an organization has saved receipt settings, and skips numbers already used.
+ */
 export async function allocateReceiptNumber(
   supabase: SupabaseClient,
   settings: DonationReceiptSettings,
   year = new Date().getFullYear()
 ): Promise<{ receiptNumber: string; nextSequence: number }> {
-  const receiptNumber = formatReceiptNumber(
-    settings.receipt_number_format,
-    settings.receipt_number_prefix,
-    settings.next_receipt_sequence,
-    year
-  )
-  const nextSequence = settings.next_receipt_sequence + 1
+  const organizationId = settings.organization_id
+  const numberFor = (sequence: number) =>
+    formatReceiptNumber(
+      settings.receipt_number_format,
+      settings.receipt_number_prefix,
+      sequence,
+      year
+    )
 
-  const { error } = await supabase
-    .from("donation_settings")
-    .update({ next_receipt_sequence: nextSequence })
-    .eq("organization_id", settings.organization_id)
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const { data: current, error: currentError } = await supabase
+      .from("donation_settings")
+      .select("next_receipt_sequence")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+    if (currentError) throw new Error(currentError.message)
 
-  if (error) throw new Error(error.message)
+    if (!current) {
+      const { error } = await supabase.from("donation_settings").insert({
+        organization_id: organizationId,
+        legal_name: settings.legal_name,
+        next_receipt_sequence: 1,
+      })
+      // 23505: another receipt created the settings first, which is fine.
+      if (error && error.code !== "23505") throw new Error(error.message)
+      continue
+    }
 
-  return { receiptNumber, nextSequence }
+    const start = Number(current.next_receipt_sequence ?? 1)
+    let sequence = start
+    const { data: taken, error: takenError } = await supabase
+      .from("donation_receipts")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("receipt_number", numberFor(sequence))
+      .maybeSingle()
+    if (takenError) throw new Error(takenError.message)
+    if (taken) {
+      if (numberFor(1) === numberFor(2)) {
+        throw new Error("The receipt number format must include {sequence}. Check Receipt settings.")
+      }
+      const used = await loadUsedReceiptNumbers(supabase, organizationId)
+      while (used.has(numberFor(sequence))) sequence += 1
+    }
+
+    const { data: moved, error: moveError } = await supabase
+      .from("donation_settings")
+      .update({ next_receipt_sequence: sequence + 1 })
+      .eq("organization_id", organizationId)
+      .eq("next_receipt_sequence", start)
+      .select("organization_id")
+    if (moveError) throw new Error(moveError.message)
+    if (moved?.length) {
+      return { receiptNumber: numberFor(sequence), nextSequence: sequence + 1 }
+    }
+  }
+
+  throw new Error("Could not reserve a receipt number. Please try again.")
 }
 
 export async function loadDonationReceiptSettingsForOrg(

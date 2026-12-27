@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useTransition } from "react"
-import { CheckCircle2, Loader2 } from "lucide-react"
+import { CheckCircle2, Clock, Loader2 } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
@@ -80,7 +80,7 @@ export function CampaignGroupDonateForm({ info }: CampaignGroupDonateFormProps) 
 
       setPolling(false)
       setErrorMessage(
-        "Payment may still be processing. You will receive a confirmation email if it succeeded."
+        "We are still confirming your payment. Please do not pay again. Refresh this page in a few minutes to check."
       )
     }
 
@@ -144,6 +144,12 @@ export function CampaignGroupDonateForm({ info }: CampaignGroupDonateFormProps) 
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             <p className="text-sm text-muted-foreground">Confirming your donation…</p>
           </div>
+        ) : errorMessage ? (
+          <div className="flex flex-col items-center gap-3">
+            <Clock className="h-10 w-10 text-amber-600" />
+            <h2 className="text-xl font-semibold">Thank you</h2>
+            <p className="text-sm text-muted-foreground">{errorMessage}</p>
+          </div>
         ) : (
           <div className="flex flex-col items-center gap-3">
             <CheckCircle2 className="h-10 w-10 text-emerald-600" />
@@ -156,7 +162,6 @@ export function CampaignGroupDonateForm({ info }: CampaignGroupDonateFormProps) 
             </p>
           </div>
         )}
-        {errorMessage ? <p className="mt-3 text-sm text-amber-700">{errorMessage}</p> : null}
       </div>
     )
   }

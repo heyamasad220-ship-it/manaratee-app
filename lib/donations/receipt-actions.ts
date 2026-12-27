@@ -12,6 +12,7 @@ import {
   buildPaymentReceiptPayload,
   computeDonorGivingTotals,
 } from "@/lib/donations/receipt-data"
+import { countsTowardGivingTotals, paymentNetAmount } from "@/lib/donations/payment-net-amount"
 import { loadDonationReceiptSettings } from "@/lib/donations/receipt-settings"
 import type {
   AnnualGivingStatementPayload,
@@ -98,8 +99,10 @@ export async function generatePaymentReceiptAction(paymentId: string) {
   try {
     const settings = await loadDonationReceiptSettings(supabase, orgId)
     const year = new Date().getFullYear()
+    // Build first: a gift that cannot have a receipt must not use up a number.
+    const built = await buildPaymentReceiptPayload(supabase, paymentId, settings, "")
     const { receiptNumber } = await allocateReceiptNumber(supabase, settings, year)
-    const built = await buildPaymentReceiptPayload(supabase, paymentId, settings, receiptNumber)
+    built.payload.receiptNumber = receiptNumber
 
     const { data: inserted, error } = await supabase
       .from("donation_receipts")
@@ -200,7 +203,8 @@ export async function generateAnnualStatementAction(donorId: string, taxYear: nu
     .eq("receipt_type", "annual_statement")
     .maybeSingle()
 
-  if (existing?.id) {
+  // A statement the donor already received stays exactly as it was sent.
+  if (existing?.id && (existing.status === "sent" || existing.status === "resent")) {
     return {
       success: true as const,
       receipt: existing,
@@ -210,6 +214,28 @@ export async function generateAnnualStatementAction(donorId: string, taxYear: nu
 
   try {
     const settings = await loadDonationReceiptSettings(supabase, orgId)
+
+    // Not sent yet: bring it up to date with gifts and refunds since it was created.
+    if (existing?.id) {
+      const payload = await buildAnnualGivingStatementPayload(
+        supabase,
+        orgId,
+        donorId,
+        taxYear,
+        settings,
+        existing.receipt_number
+      )
+      const { data: updated, error: updateError } = await supabase
+        .from("donation_receipts")
+        .update({ payload, amount: payload.totalGiving })
+        .eq("id", existing.id)
+        .eq("organization_id", orgId)
+        .select("id, receipt_number, payload, status")
+        .single()
+      if (updateError) throw new Error(updateError.message)
+      return { success: true as const, receipt: updated, payload }
+    }
+
     const { receiptNumber } = await allocateReceiptNumber(supabase, settings, taxYear)
     const payload = await buildAnnualGivingStatementPayload(
       supabase,
@@ -334,13 +360,11 @@ export async function getReceiptReportingSummaryAction() {
       .eq("receipt_type", "payment"),
     supabase
       .from("payments")
-      .select("id, status")
+      .select("id, amount, refunded_amount, status")
       .eq("organization_id", orgId),
   ])
 
-  const paymentRows = (payments || []).filter(
-    (p) => String(p.status || "").toLowerCase() !== "voided"
-  )
+  const paymentRows = (payments || []).filter((p) => countsTowardGivingTotals(p))
   const receiptRows = receipts || []
 
   const { data: receiptPayments } = await supabase
@@ -446,12 +470,12 @@ export async function listMissingPaymentReceiptsAction() {
 
     const batch = data || []
     for (const row of batch) {
-      if (withReceipt.has(String(row.id))) continue
+      if (withReceipt.has(String(row.id)) || !countsTowardGivingTotals(row)) continue
       const donor = Array.isArray(row.donors) ? row.donors[0] : row.donors
       rows.push({
         id: `missing:${row.id}`,
         receiptNumber: "",
-        amount: Number(row.amount || 0),
+        amount: paymentNetAmount(row.amount, row.refunded_amount),
         status: "missing",
         sentAt: null,
         createdAt: null,

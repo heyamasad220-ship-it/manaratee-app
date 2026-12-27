@@ -3,10 +3,11 @@ import type Stripe from "stripe"
 
 import { buildDonationCheckoutMetadata } from "@/lib/donations/stripe/metadata"
 import {
+  beginProcessorEvent,
+  finishProcessorEvent,
   handleCheckoutSessionCompleted,
   handlePaymentIntentSucceeded,
   markCheckoutSessionStatus,
-  recordProcessorEvent,
 } from "@/lib/donations/stripe/processor-payment"
 import { syncPaymentRefundFromStripeCharge } from "@/lib/donations/stripe/refund-payment"
 import {
@@ -186,7 +187,7 @@ export async function processStripeDonationWebhookEvent(
   const payload = event.data.object as unknown as Record<string, unknown>
   const organizationId = extractWebhookOrganizationId(event)
 
-  const eventRecord = await recordProcessorEvent(supabase, {
+  const eventRecord = await beginProcessorEvent(supabase, {
     stripeEventId: event.id,
     eventType: event.type,
     stripeObjectId:
@@ -195,7 +196,6 @@ export async function processStripeDonationWebhookEvent(
         : null,
     organizationId,
     payload: payload as Record<string, unknown>,
-    processingStatus: "processed",
   })
 
   if (eventRecord.duplicate) {
@@ -203,135 +203,13 @@ export async function processStripeDonationWebhookEvent(
   }
 
   try {
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session
-        if (session.metadata?.manaratee_module === "ticketing") {
-          const result = await completeTicketOrderFromStripeCheckout(supabase, session)
-          return { ok: true as const, duplicate: false as const, result }
-        }
-        const result = await handleCheckoutSessionCompleted(supabase, session)
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "payment_intent.succeeded": {
-        const paymentIntent = event.data.object as Stripe.PaymentIntent
-        if (paymentIntent.metadata?.manaratee_module === "ticketing") {
-          return {
-            ok: true as const,
-            duplicate: false as const,
-            result: { handled: true, skipped: "ticketing" },
-          }
-        }
-        const result = await handlePaymentIntentSucceeded(supabase, paymentIntent)
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "payment_intent.payment_failed": {
-        const paymentIntent = event.data.object as Stripe.PaymentIntent
-        if (paymentIntent.metadata?.manaratee_module === "ticketing") {
-          return {
-            ok: true as const,
-            duplicate: false as const,
-            result: { handled: true, skipped: "ticketing" },
-          }
-        }
-        const manarateeCheckoutId = paymentIntent.metadata?.manaratee_checkout_id
-        const checkoutSessionId = await markCheckoutSessionStatus(supabase, {
-          manarateeCheckoutId,
-          status: "failed",
-        })
-        const failure = await recordChargeFailureFromPaymentIntent(supabase, paymentIntent)
-        return {
-          ok: true as const,
-          duplicate: false as const,
-          result: { handled: true, checkoutSessionId, status: "failed", failure },
-        }
-      }
-      case "checkout.session.expired": {
-        const session = event.data.object as Stripe.Checkout.Session
-        const metadata = session.metadata ?? {}
-        if (metadata.manaratee_module === "ticketing") {
-          return {
-            ok: true as const,
-            duplicate: false as const,
-            result: { handled: true, skipped: "ticketing" },
-          }
-        }
-        if (metadata.checkout_type === "recurring_setup") {
-          const checkoutSessionId = await handleRecurringCheckoutExpiredOrFailed(supabase, {
-            manarateeCheckoutId: metadata.manaratee_checkout_id,
-            stripeCheckoutSessionId: session.id,
-            status: "expired",
-          })
-          return {
-            ok: true as const,
-            duplicate: false as const,
-            result: { handled: true, checkoutSessionId, status: "expired" },
-          }
-        }
-        const checkoutSessionId = await markCheckoutSessionStatus(supabase, {
-          manarateeCheckoutId: session.metadata?.manaratee_checkout_id,
-          stripeCheckoutSessionId: session.id,
-          status: "expired",
-        })
-        return {
-          ok: true as const,
-          duplicate: false as const,
-          result: { handled: true, checkoutSessionId, status: "expired" },
-        }
-      }
-      case "invoice.paid":
-      case "invoice.payment_succeeded": {
-        const result = await handleInvoicePaid(
-          supabase,
-          event.data.object as Stripe.Invoice
-        )
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "invoice.payment_failed": {
-        const result = await handleInvoicePaymentFailed(
-          supabase,
-          event.data.object as Stripe.Invoice
-        )
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "customer.subscription.updated": {
-        const result = await handleSubscriptionUpdated(
-          supabase,
-          event.data.object as Stripe.Subscription
-        )
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "customer.subscription.deleted": {
-        const result = await handleSubscriptionDeleted(
-          supabase,
-          event.data.object as Stripe.Subscription
-        )
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "charge.refunded": {
-        const charge = event.data.object as Stripe.Charge
-        const ticketResult = await completeTicketOrderRefundFromStripeCharge(supabase, charge)
-        if (ticketResult.handled) {
-          return { ok: true as const, duplicate: false as const, result: ticketResult }
-        }
-        const result = await syncPaymentRefundFromStripeCharge(supabase, charge)
-        return { ok: true as const, duplicate: false as const, result }
-      }
-      case "account.updated": {
-        const result = await syncOrganizationStripeConnectFromAccount(
-          supabase,
-          event.data.object as Stripe.Account
-        )
-        return { ok: true as const, duplicate: false as const, result: { handled: true, result } }
-      }
-      default: {
-        await supabase
-          .from("payment_processor_events")
-          .update({ processing_status: "ignored" })
-          .eq("stripe_event_id", event.id)
-        return { ok: true as const, duplicate: false as const, ignored: true as const }
-      }
-    }
+    const outcome = await handleStripeEvent(supabase, event)
+    await finishProcessorEvent(
+      supabase,
+      event.id,
+      "ignored" in outcome ? "ignored" : "processed"
+    )
+    return outcome
   } catch (error) {
     await supabase
       .from("payment_processor_events")
@@ -342,5 +220,133 @@ export async function processStripeDonationWebhookEvent(
       .eq("stripe_event_id", event.id)
 
     throw error
+  }
+}
+
+async function handleStripeEvent(supabase: SupabaseClient, event: Stripe.Event) {
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object as Stripe.Checkout.Session
+      if (session.metadata?.manaratee_module === "ticketing") {
+        const result = await completeTicketOrderFromStripeCheckout(supabase, session)
+        return { ok: true as const, duplicate: false as const, result }
+      }
+      const result = await handleCheckoutSessionCompleted(supabase, session)
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "payment_intent.succeeded": {
+      const paymentIntent = event.data.object as Stripe.PaymentIntent
+      if (paymentIntent.metadata?.manaratee_module === "ticketing") {
+        return {
+          ok: true as const,
+          duplicate: false as const,
+          result: { handled: true, skipped: "ticketing" },
+        }
+      }
+      const result = await handlePaymentIntentSucceeded(supabase, paymentIntent)
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "payment_intent.payment_failed": {
+      const paymentIntent = event.data.object as Stripe.PaymentIntent
+      if (paymentIntent.metadata?.manaratee_module === "ticketing") {
+        return {
+          ok: true as const,
+          duplicate: false as const,
+          result: { handled: true, skipped: "ticketing" },
+        }
+      }
+      const manarateeCheckoutId = paymentIntent.metadata?.manaratee_checkout_id
+      const checkoutSessionId = await markCheckoutSessionStatus(supabase, {
+        manarateeCheckoutId,
+        status: "failed",
+      })
+      const failure = await recordChargeFailureFromPaymentIntent(supabase, paymentIntent)
+      return {
+        ok: true as const,
+        duplicate: false as const,
+        result: { handled: true, checkoutSessionId, status: "failed", failure },
+      }
+    }
+    case "checkout.session.expired": {
+      const session = event.data.object as Stripe.Checkout.Session
+      const metadata = session.metadata ?? {}
+      if (metadata.manaratee_module === "ticketing") {
+        return {
+          ok: true as const,
+          duplicate: false as const,
+          result: { handled: true, skipped: "ticketing" },
+        }
+      }
+      if (metadata.checkout_type === "recurring_setup") {
+        const checkoutSessionId = await handleRecurringCheckoutExpiredOrFailed(supabase, {
+          manarateeCheckoutId: metadata.manaratee_checkout_id,
+          stripeCheckoutSessionId: session.id,
+          status: "expired",
+        })
+        return {
+          ok: true as const,
+          duplicate: false as const,
+          result: { handled: true, checkoutSessionId, status: "expired" },
+        }
+      }
+      const checkoutSessionId = await markCheckoutSessionStatus(supabase, {
+        manarateeCheckoutId: session.metadata?.manaratee_checkout_id,
+        stripeCheckoutSessionId: session.id,
+        status: "expired",
+      })
+      return {
+        ok: true as const,
+        duplicate: false as const,
+        result: { handled: true, checkoutSessionId, status: "expired" },
+      }
+    }
+    case "invoice.paid":
+    case "invoice.payment_succeeded": {
+      const result = await handleInvoicePaid(
+        supabase,
+        event.data.object as Stripe.Invoice
+      )
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "invoice.payment_failed": {
+      const result = await handleInvoicePaymentFailed(
+        supabase,
+        event.data.object as Stripe.Invoice
+      )
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "customer.subscription.updated": {
+      const result = await handleSubscriptionUpdated(
+        supabase,
+        event.data.object as Stripe.Subscription
+      )
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "customer.subscription.deleted": {
+      const result = await handleSubscriptionDeleted(
+        supabase,
+        event.data.object as Stripe.Subscription
+      )
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "charge.refunded": {
+      const charge = event.data.object as Stripe.Charge
+      const ticketResult = await completeTicketOrderRefundFromStripeCharge(supabase, charge)
+      if (ticketResult.handled) {
+        return { ok: true as const, duplicate: false as const, result: ticketResult }
+      }
+      const result = await syncPaymentRefundFromStripeCharge(supabase, charge)
+      return { ok: true as const, duplicate: false as const, result }
+    }
+    case "account.updated": {
+      const result = await syncOrganizationStripeConnectFromAccount(
+        supabase,
+        event.data.object as Stripe.Account
+      )
+      return { ok: true as const, duplicate: false as const, result: { handled: true, result } }
+    }
+    default: {
+      return { ok: true as const, duplicate: false as const, ignored: true as const }
+    }
   }
 }

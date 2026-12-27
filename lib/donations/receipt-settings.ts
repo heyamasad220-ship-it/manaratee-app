@@ -58,23 +58,28 @@ export async function loadDonationReceiptSettings(
     throw new Error(error.message)
   }
 
-  if (!data) {
+  // Until a legal name is entered, receipts and statements use the organization's own name.
+  let legalName = String(data?.legal_name ?? "").trim() || null
+  if (!legalName) {
     const { data: org } = await supabase
       .from("organizations")
       .select("name")
       .eq("id", organizationId)
       .maybeSingle()
+    legalName = (org?.name as string | null) ?? null
+  }
 
+  if (!data) {
     return {
       organization_id: organizationId,
       ...DEFAULT_DONATION_RECEIPT_SETTINGS,
-      legal_name: org?.name ?? null,
+      legal_name: legalName,
     }
   }
 
   return {
     organization_id: organizationId,
-    legal_name: data.legal_name ?? null,
+    legal_name: legalName,
     address_line1: data.address_line1 ?? null,
     address_line2: data.address_line2 ?? null,
     city: data.city ?? null,

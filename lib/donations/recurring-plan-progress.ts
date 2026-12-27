@@ -5,6 +5,7 @@ import {
   calculateNextPaymentDate,
   roundRecurringMoney,
 } from "@/lib/donations/recurring-donation-schedule"
+import { syncStripeSubscriptionStatus } from "@/lib/donations/stripe/manage-subscription"
 import type { RecurringFrequency } from "@/lib/donations/recurring-donation-types"
 
 const PAID_ENOUGH = 0.009
@@ -73,6 +74,43 @@ export async function recurringPlanAmountStillOwed(
   return null
 }
 
+/**
+ * Close a plan whose total or pledge is paid. Stripe is stopped first: if that fails
+ * this throws, so the plan is never shown as completed while charges continue.
+ */
+export async function completeRecurringPlanIfPaid(
+  supabase: SupabaseClient,
+  input: {
+    organizationId: string
+    planId: string
+    goalAmount: number | null
+    pledgeId: string | null
+  }
+): Promise<boolean> {
+  const remaining = await recurringPlanAmountStillOwed(supabase, input)
+  if (remaining == null || remaining > PAID_ENOUGH) return false
+
+  const { data: plan, error: planError } = await supabase
+    .from("recurring_donation_plans")
+    .select("organization_id, external_processor, external_processor_id")
+    .eq("id", input.planId)
+    .eq("organization_id", input.organizationId)
+    .maybeSingle()
+  if (planError) throw new Error(planError.message)
+  if (plan) await syncStripeSubscriptionStatus(supabase, plan, "completed")
+
+  const { error } = await supabase
+    .from("recurring_donation_plans")
+    .update({
+      status: "completed",
+      end_date: new Date().toISOString().slice(0, 10),
+    })
+    .eq("id", input.planId)
+    .eq("organization_id", input.organizationId)
+  if (error) throw new Error(error.message)
+  return true
+}
+
 export async function applyRecurringPlanAfterSuccessfulCharge(
   supabase: SupabaseClient,
   input: {
@@ -86,26 +124,18 @@ export async function applyRecurringPlanAfterSuccessfulCharge(
     explicitNextDate?: string | null
   }
 ): Promise<{ completed: boolean; nextPaymentDate: string | null }> {
-  const remaining = await recurringPlanAmountStillOwed(supabase, input)
-  const completed = remaining != null && remaining <= PAID_ENOUGH
-
-  if (completed) {
-    const { error } = await supabase
-      .from("recurring_donation_plans")
-      .update({
-        status: "completed",
-        end_date: new Date().toISOString().slice(0, 10),
-      })
-      .eq("id", input.planId)
-      .eq("organization_id", input.organizationId)
-    if (error) throw new Error(error.message)
+  if (await completeRecurringPlanIfPaid(supabase, input)) {
     return { completed: true, nextPaymentDate: null }
   }
 
   const nextPaymentDate =
     input.explicitNextDate ||
     calculateNextPaymentDate(input.currentNextDate, input.frequency)
-  const status = input.currentStatus === "paused" ? "paused" : "active"
+  // A late payment must not bring a paused or cancelled plan back to life.
+  const status =
+    input.currentStatus === "paused" || input.currentStatus === "cancelled"
+      ? input.currentStatus
+      : "active"
   const { error } = await supabase
     .from("recurring_donation_plans")
     .update({

@@ -1400,8 +1400,23 @@ Stripe-powered recurring billing on top of existing `recurring_donation_plans`. 
 | `invoice.paid` / `invoice.payment_succeeded` | Insert canonical `payments` with `recurring_donation_plan_id`, `stripe_invoice_id`; auto-receipt when enabled |
 | `charge.refunded` | Sync `payments.refunded_amount` and status from Stripe charge totals (donation refunds). Ticket charges (`manaratee_module=ticketing` or matching `ticket_orders.stripe_payment_intent_id`) apply `charge.amount_refunded` to `ticket_orders.refunded_amount_cents` (partial keeps seats; full remaining voids tickets). |
 | `invoice.payment_failed` | Log event; set plan `past_due`; no payment |
-| `customer.subscription.updated` | Sync plan status + `next_payment_date` from Stripe period |
-| `customer.subscription.deleted` | Set plan `cancelled` |
+| `customer.subscription.updated` | Sync plan status + `next_payment_date` from Stripe period; a Stripe pause (`pause_collection`) shows as `paused` |
+| `customer.subscription.deleted` | Set plan `cancelled` (a `completed` plan stays completed) |
+
+### Donation money safety (December 2026)
+
+* **Webhook retries:** an event is saved as `failed` and marked `processed` only after handling finishes, so a Stripe retry is handled again. Only finished events count as duplicates. No schema change.
+* **Thank-you page:** the checkout keeps its real Stripe id when `payment_intent.succeeded` arrives before `checkout.session.completed`, so public group and wishlist pages can confirm the gift. If a gift is not confirmed in about 18 seconds, the page says so instead of "recorded".
+* **First recurring gift:** the plan is found from the invoice's subscription details, so `invoice.paid` may arrive before `checkout.session.completed`.
+* **Staff cancel / pause / resume / amount:** Stripe is updated first, on the organization's connected account. If Stripe refuses, the plan is not changed and staff see the reason. Charges that fall during a pause are skipped. A new amount starts with the next charge. Frequency and next date of a Stripe plan cannot be edited; cancel it and have the donor set up a new one.
+* **Receipt numbers:** each receipt reserves its own number, including before receipt settings are saved and when many are created at once. No SQL to run. Receipts show the amount kept after refunds; fully refunded gifts get no receipt and are not listed under Missing. Receipts created before a refund are not changed.
+* **Refunding a recurring gift:** the Stripe payment id is looked up from the invoice (when the gift is recorded, or at refund time for older gifts). Card gifts taken in the app can only be refunded through Stripe, never as a manual refund. **Run `scripts/318_payments_refund_statuses.sql`** so refund statuses can be saved. Key file: `lib/donations/stripe/invoice-payment.ts`.
+* **Cancel Plan** asks for confirmation first, showing the donor and amount. Buttons: **Keep Plan** / **Yes, Cancel Plan**.
+* **Plans with a total or pledge:** the Stripe subscription is ended when the total is paid.
+* **Year-end statements:** voided and fully refunded gifts are left out; partly refunded gifts show the net amount. A statement that has not been sent is rebuilt each time it is opened, so later gifts and refunds are included; a sent statement is kept as sent. Until a legal name is entered in Receipt settings, receipts and statements use the organization name.
+* **Local Stripe testing without the Stripe CLI:** `npm run stripe:local` (`scripts/stripe-local-events.mjs`) passes test events from connected organizations to `localhost:3000`. Test keys only.
+* Key file: `lib/donations/stripe/manage-subscription.ts`. Tests: `npm run test:donations`. No SQL to run.
+* **Pending:** try the full cycle in Stripe test mode, including a refund of a recurring gift. **Change Credit Card** on a Stripe plan does not change the card Stripe charges.
 
 One-time checkout events unchanged (P11).
 

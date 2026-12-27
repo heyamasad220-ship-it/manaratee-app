@@ -48,14 +48,20 @@ export function canAllocatePayment(input: {
   return paymentNetAmount(input.amount, input.refunded_amount) > 0
 }
 
+/** A card gift taken through the app. Its money can only be returned through Stripe. */
 export function isProcessorStripePayment(input: {
+  source?: string | null
   source_type?: string | null
   stripe_payment_intent_id?: string | null
   stripe_charge_id?: string | null
 }): boolean {
   return (
     String(input.source_type || "").toLowerCase() === "processor" &&
-    Boolean(input.stripe_payment_intent_id || input.stripe_charge_id)
+    Boolean(
+      input.stripe_payment_intent_id ||
+        input.stripe_charge_id ||
+        String(input.source || "").toLowerCase() === "stripe"
+    )
   )
 }
 

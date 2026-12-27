@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useTransition } from "react"
-import { CheckCircle2, Loader2 } from "lucide-react"
+import { CheckCircle2, Clock, Loader2 } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import { CampaignProgressBar } from "@/components/donations/campaign-progress-bar"
@@ -54,7 +54,7 @@ export function CampaignWishlistDonateForm({ info }: { info: PublicWishlistDonat
         return
       }
       setPolling(false)
-      setErrorMessage("Payment may still be processing. You will receive a confirmation email if it succeeded.")
+      setErrorMessage("We are still confirming your payment. Please do not pay again. Refresh this page in a few minutes to check.")
     }
 
     void poll()
@@ -88,6 +88,12 @@ export function CampaignWishlistDonateForm({ info }: { info: PublicWishlistDonat
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             <p className="text-sm text-muted-foreground">Confirming your donation…</p>
+          </div>
+        ) : errorMessage ? (
+          <div className="flex flex-col items-center gap-3">
+            <Clock className="h-10 w-10 text-amber-600" />
+            <h2 className="text-xl font-semibold">Thank you</h2>
+            <p className="text-sm text-muted-foreground">{errorMessage}</p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3">

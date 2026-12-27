@@ -11,6 +11,7 @@ import {
 import {
   applyPaymentRefundUpdate,
   createStripeDonationRefund,
+  ensureStripePaymentId,
   loadPaymentForRefund,
 } from "@/lib/donations/stripe/refund-payment"
 import { getStripeServerClient, isStripeConfigured } from "@/lib/stripe/stripe-server"
@@ -461,6 +462,7 @@ export async function stripeRefundPaymentAction(input: {
     return { success: false as const, error: "Payment not found" }
   }
 
+  let refundedInStripe = false
   try {
     const stripe = getStripeServerClient()
     const connectedAccountId = await requireOrganizationStripeConnectAccountId(
@@ -468,12 +470,14 @@ export async function stripeRefundPaymentAction(input: {
       access.orgId
     )
     const stripeRefund = await createStripeDonationRefund(stripe, {
-      payment: refundRow,
+      payment: await ensureStripePaymentId(access.supabase, refundRow),
       refundAmount,
       organizationId: access.orgId,
       connectedAccountId,
       reason: input.reason,
     })
+
+    refundedInStripe = true
 
     let nextRefundedAmount = Number(payment.refunded_amount || 0) + stripeRefund.amount / 100
 
@@ -483,6 +487,7 @@ export async function stripeRefundPaymentAction(input: {
     if (chargeId) {
       const charge = await stripe.charges.retrieve(
         chargeId,
+        {},
         stripeConnectRequestOptions(connectedAccountId)
       )
       nextRefundedAmount = charge.amount_refunded / 100
@@ -523,7 +528,13 @@ export async function stripeRefundPaymentAction(input: {
   } catch (error) {
     return {
       success: false as const,
-      error: error instanceof Error ? error.message : "Stripe refund failed",
+      error: refundedInStripe
+        ? `Stripe refunded the donor, but Manaratee could not save it. Do not refund again. ${
+            error instanceof Error ? error.message : ""
+          }`.trim()
+        : error instanceof Error
+          ? error.message
+          : "Stripe refund failed",
     }
   }
 }

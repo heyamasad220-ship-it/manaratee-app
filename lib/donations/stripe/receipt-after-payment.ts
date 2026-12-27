@@ -30,8 +30,10 @@ export async function maybeAutoGeneratePaymentReceipt(
     }
 
     const year = new Date().getFullYear()
+    // Build first: a gift that cannot have a receipt must not use up a number.
+    const built = await buildPaymentReceiptPayload(supabase, paymentId, settings, "")
     const { receiptNumber } = await allocateReceiptNumber(supabase, settings, year)
-    const built = await buildPaymentReceiptPayload(supabase, paymentId, settings, receiptNumber)
+    built.payload.receiptNumber = receiptNumber
 
     const { data: inserted, error } = await supabase
       .from("donation_receipts")

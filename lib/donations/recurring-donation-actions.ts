@@ -24,6 +24,11 @@ import type {
   RecurringStatus,
 } from "@/lib/donations/recurring-donation-types"
 import { campaignGroupIdForCampaign } from "@/lib/donations/campaign-group-helpers"
+import {
+  isStripeBilledPlan,
+  syncStripeSubscriptionStatus,
+  updateStripeSubscriptionAmount,
+} from "@/lib/donations/stripe/manage-subscription"
 import { validateOpenDonationFund } from "@/lib/donations/donation-fund-status"
 
 export async function getRecurringDashboardAction() {
@@ -156,7 +161,7 @@ export async function updateRecurringPlanStatusAction(
 
   const { data: existing, error: existingError } = await supabase
     .from("recurring_donation_plans")
-    .select("id, status")
+    .select("id, status, organization_id, external_processor, external_processor_id")
     .eq("id", planId)
     .eq("organization_id", orgId)
     .maybeSingle()
@@ -169,6 +174,16 @@ export async function updateRecurringPlanStatusAction(
     return {
       success: false as const,
       error: "Completed plans cannot be changed. Create a new plan instead.",
+    }
+  }
+
+  // Stripe first. If it refuses, nothing is saved, so the status shown stays true.
+  try {
+    await syncStripeSubscriptionStatus(supabase, existing, status)
+  } catch (error) {
+    return {
+      success: false as const,
+      error: `Stripe was not updated, so the plan was not changed. ${(error as Error).message}`,
     }
   }
 
@@ -491,7 +506,9 @@ export async function updateRecurringDonationPlanAction(input: {
 
   const { data: existing, error: existingError } = await supabase
     .from("recurring_donation_plans")
-    .select("id, status, subcategory_id, campaign_id, donor_id, contact_id")
+    .select(
+      "id, status, subcategory_id, campaign_id, donor_id, contact_id, organization_id, amount, frequency, next_payment_date, external_processor, external_processor_id"
+    )
     .eq("id", input.planId)
     .eq("organization_id", orgId)
     .maybeSingle()
@@ -504,6 +521,22 @@ export async function updateRecurringDonationPlanAction(input: {
     return {
       success: false as const,
       error: "Completed plans cannot be updated. Create a new plan instead.",
+    }
+  }
+
+  const stripeBilled = isStripeBilledPlan(existing)
+  if (stripeBilled) {
+    const existingNextDate = String(existing.next_payment_date || "").slice(0, 10)
+    const changesFrequency = input.frequency && input.frequency !== existing.frequency
+    const changesNextDate =
+      input.nextPaymentDate !== undefined &&
+      String(input.nextPaymentDate || "").slice(0, 10) !== existingNextDate
+    if (changesFrequency || changesNextDate) {
+      return {
+        success: false as const,
+        error:
+          "Stripe controls the schedule for this online gift. To change how often or when it is charged, cancel this plan and have the donor set up a new one.",
+      }
     }
   }
 
@@ -580,6 +613,17 @@ export async function updateRecurringDonationPlanAction(input: {
       const fundCheck = await validateOpenDonationFund(supabase, orgId, input.subcategoryId)
       if (!fundCheck.ok) {
         return { success: false as const, error: fundCheck.error }
+      }
+    }
+  }
+
+  if (stripeBilled && input.amount != null && input.amount !== Number(existing.amount)) {
+    try {
+      await updateStripeSubscriptionAmount(supabase, existing, input.amount)
+    } catch (error) {
+      return {
+        success: false as const,
+        error: `Stripe was not updated, so the plan was not changed. ${(error as Error).message}`,
       }
     }
   }

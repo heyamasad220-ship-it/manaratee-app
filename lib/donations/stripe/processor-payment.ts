@@ -84,7 +84,8 @@ export async function insertProcessorPaymentFromCheckout(
   supabase: SupabaseClient,
   input: {
     metadata: DonationCheckoutMetadata
-    stripeCheckoutSessionId: string
+    /** Null when the message about the payment itself does not name the checkout. */
+    stripeCheckoutSessionId: string | null
     stripePaymentIntentId: string
     stripeChargeId?: string | null
     amountCents: number
@@ -97,13 +98,16 @@ export async function insertProcessorPaymentFromCheckout(
     manarateeCheckoutId: input.metadata.manaratee_checkout_id,
     stripeCheckoutSessionId: input.stripeCheckoutSessionId,
   })
+  // Keep the id saved when checkout started: the thank-you page looks the gift up by it.
+  const stripeCheckoutSessionId =
+    input.stripeCheckoutSessionId ?? checkoutSession?.stripe_checkout_session_id ?? null
 
   if (checkoutSession?.payment_id) {
     await maybeSyncDonationAffiliationFromWebhook(supabase, {
       organizationId: input.metadata.organization_id,
       contactId: input.metadata.contact_id,
       donorId: input.metadata.donor_id,
-      context: `checkout existing payment ${input.stripeCheckoutSessionId}`,
+      context: `checkout existing payment ${stripeCheckoutSessionId ?? input.stripePaymentIntentId}`,
     })
 
     return {
@@ -126,7 +130,7 @@ export async function insertProcessorPaymentFromCheckout(
         .update({
           status: "complete",
           payment_id: existingByIntent.id,
-          stripe_checkout_session_id: input.stripeCheckoutSessionId,
+          stripe_checkout_session_id: stripeCheckoutSessionId,
         })
         .eq("id", checkoutSession.id)
     }
@@ -169,7 +173,7 @@ export async function insertProcessorPaymentFromCheckout(
       category_id: attribution.category_id,
       subcategory_id: attribution.subcategory_id,
       wishlist_item_id: attribution.wishlist_item_id,
-      stripe_checkout_session_id: input.stripeCheckoutSessionId,
+      stripe_checkout_session_id: stripeCheckoutSessionId,
       stripe_payment_intent_id: input.stripePaymentIntentId,
       stripe_charge_id: input.stripeChargeId ?? null,
     })
@@ -186,7 +190,7 @@ export async function insertProcessorPaymentFromCheckout(
       .update({
         status: "complete",
         payment_id: payment.id,
-        stripe_checkout_session_id: input.stripeCheckoutSessionId,
+        stripe_checkout_session_id: stripeCheckoutSessionId,
         amount,
       })
       .eq("id", checkoutSession.id)
@@ -202,7 +206,7 @@ export async function insertProcessorPaymentFromCheckout(
     organizationId: input.metadata.organization_id,
     contactId: input.metadata.contact_id,
     donorId: input.metadata.donor_id,
-    context: `checkout new payment ${input.stripeCheckoutSessionId}`,
+    context: `checkout new payment ${stripeCheckoutSessionId ?? input.stripePaymentIntentId}`,
   })
 
   return {
@@ -250,6 +254,47 @@ export async function recordProcessorEvent(
   }
 
   return { duplicate: false, eventId: data.id }
+}
+
+/**
+ * Save the event before handling it. It starts as "failed" and is only marked
+ * processed when handling finishes, so a retry from Stripe (or a crash halfway)
+ * is handled again. Only a finished event counts as a duplicate.
+ */
+export async function beginProcessorEvent(
+  supabase: SupabaseClient,
+  input: Omit<
+    Parameters<typeof recordProcessorEvent>[1],
+    "processingStatus" | "errorMessage"
+  >
+): Promise<{ duplicate: boolean }> {
+  const recorded = await recordProcessorEvent(supabase, {
+    ...input,
+    processingStatus: "failed",
+    errorMessage: "Processing did not finish",
+  })
+  if (!recorded.duplicate) return { duplicate: false }
+
+  const { data, error } = await supabase
+    .from("payment_processor_events")
+    .select("processing_status")
+    .eq("stripe_event_id", input.stripeEventId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+
+  return { duplicate: data?.processing_status !== "failed" }
+}
+
+export async function finishProcessorEvent(
+  supabase: SupabaseClient,
+  stripeEventId: string,
+  status: "processed" | "ignored"
+): Promise<void> {
+  const { error } = await supabase
+    .from("payment_processor_events")
+    .update({ processing_status: status, error_message: null })
+    .eq("stripe_event_id", stripeEventId)
+  if (error) throw new Error(error.message)
 }
 
 export { markCheckoutSessionStatus } from "@/lib/donations/stripe/checkout-session-utils"
@@ -338,7 +383,7 @@ export async function handlePaymentIntentSucceeded(
 
   const result = await insertProcessorPaymentFromCheckout(supabase, {
     metadata,
-    stripeCheckoutSessionId: checkoutSessionId ?? `pi_fallback_${paymentIntent.id}`,
+    stripeCheckoutSessionId: checkoutSessionId ?? null,
     stripePaymentIntentId: paymentIntent.id,
     stripeChargeId:
       typeof paymentIntent.latest_charge === "string"

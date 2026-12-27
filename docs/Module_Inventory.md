@@ -343,6 +343,8 @@ Routes stay `/donations/*`. **Campaigns** list includes committed/collected/outs
 
 Transactions date range (`?range=`) and the Type column filter KPIs, the table, and CSV export. **Needs review** is unmatched imports and voided gifts; clicking it filters the table. Declined cards stay on **Failed**. Recurring revenue counts plans due today or later. A past-due plan keeps its row and is labeled Past due. Overview links to **Settings → Online Payments** until Stripe charges are enabled. Giving over time on Overview is Last 12 months, All time, or By quarter. Monthly views keep a point for every month. Receipts Missing queue: `/donations/payments/receipts?status=missing`. Year-end statement KPIs read `donation_receipts` where `receipt_type = annual_statement`.
 
+**Donation money safety (December 2026):** Stripe webhook retries are handled until the event finishes. Staff cancel, pause, resume, and amount changes update Stripe first. **Cancel Plan** asks for confirmation. Card gifts taken in the app refund only through Stripe. Receipts and year-end statements use the amount kept after refunds. Run `scripts/318_payments_refund_statuses.sql`. Local Stripe test events: `npm run stripe:local`. Tests: `npm run test:donations`. Details: `docs/Features.md`.
+
 Permissions: `donations.view`, `donations.manage`, `donations.campaigns.manage`, `donations.prospects.manage`, `donations.reports.manage`.
 
 Customer portal **My Donations** (`/customer/donation`) is the donor workspace: Donation Options, My Pledges, and Giving History. Featured campaigns appear on the customer Dashboard (`/customer/dashboard`), not under Giving Opportunities.

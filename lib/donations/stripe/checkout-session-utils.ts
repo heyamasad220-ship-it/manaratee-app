@@ -13,11 +13,12 @@ export type CheckoutSessionRow = {
   category_id: string | null
   subcategory_id: string | null
   payment_id: string | null
+  stripe_checkout_session_id: string | null
   status: string
 }
 
 const CHECKOUT_SESSION_SELECT =
-  "id, organization_id, donor_id, contact_id, campaign_id, campaign_group_id, attributed_group_contact_id, pledge_id, wishlist_item_id, category_id, subcategory_id, payment_id, status"
+  "id, organization_id, donor_id, contact_id, campaign_id, campaign_group_id, attributed_group_contact_id, pledge_id, wishlist_item_id, category_id, subcategory_id, payment_id, stripe_checkout_session_id, status"
 
 export async function loadCheckoutSession(
   supabase: SupabaseClient,
@@ -61,6 +62,7 @@ function normalizeCheckoutSessionRow(data: Record<string, unknown>): CheckoutSes
     category_id: (data.category_id as string | null) ?? null,
     subcategory_id: (data.subcategory_id as string | null) ?? null,
     payment_id: (data.payment_id as string | null) ?? null,
+    stripe_checkout_session_id: (data.stripe_checkout_session_id as string | null) ?? null,
     status: data.status as string,
   }
 }
