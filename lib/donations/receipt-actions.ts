@@ -12,6 +12,7 @@ import {
   buildPaymentReceiptPayload,
   computeDonorGivingTotals,
 } from "@/lib/donations/receipt-data"
+import { donationYear } from "@/lib/donations/donation-local-date"
 import { countsTowardGivingTotals, paymentNetAmount } from "@/lib/donations/payment-net-amount"
 import { loadDonationReceiptSettings } from "@/lib/donations/receipt-settings"
 import type {
@@ -98,7 +99,7 @@ export async function generatePaymentReceiptAction(paymentId: string) {
 
   try {
     const settings = await loadDonationReceiptSettings(supabase, orgId)
-    const year = new Date().getFullYear()
+    const year = donationYear()
     // Build first: a gift that cannot have a receipt must not use up a number.
     const built = await buildPaymentReceiptPayload(supabase, paymentId, settings, "")
     const { receiptNumber } = await allocateReceiptNumber(supabase, settings, year)

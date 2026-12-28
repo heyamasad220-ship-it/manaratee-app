@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import {
+  donationToday,
+  donationYear,
+  formatPaymentDate,
+  paymentDateYear,
+} from "@/lib/donations/donation-local-date"
+import {
   formatOrganizationAddress,
   formatReceiptNumber,
   isVoidedPaymentForReceipt,
@@ -153,13 +159,11 @@ export async function buildPaymentReceiptPayload(
     payment as PaymentRow
   )
 
-  const paymentDate = payment.payment_date
-    ? new Date(payment.payment_date).toLocaleDateString("en-US")
-    : new Date().toLocaleDateString("en-US")
+  const paymentDate = formatPaymentDate(payment.payment_date) ?? donationToday()
 
   const payload: PaymentReceiptPayload = {
     receiptNumber,
-    receiptDate: new Date().toLocaleDateString("en-US"),
+    receiptDate: donationToday(),
     donorName: donor.name,
     donorEmail: donor.email,
     organizationName: settings.legal_name || "Organization",
@@ -236,13 +240,7 @@ export async function buildAnnualGivingStatementPayload(
     totalGiving += amount
     lineItems.push({
       paymentId: payment.id,
-      paymentDate: payment.payment_date
-        ? new Date(payment.payment_date).toLocaleDateString("en-US", {
-            month: "2-digit",
-            day: "2-digit",
-            year: "numeric",
-          })
-        : "—",
+      paymentDate: formatPaymentDate(payment.payment_date) ?? "—",
       amount,
       paymentMethod: payment.source ? formatPaymentSourceLabel(payment.source) : "—",
       campaignName,
@@ -253,7 +251,7 @@ export async function buildAnnualGivingStatementPayload(
 
   return {
     receiptNumber,
-    statementDate: new Date().toLocaleDateString("en-US"),
+    statementDate: donationToday(),
     taxYear,
     donorName: donor.full_name || "Donor",
     donorEmail: donor.email,
@@ -281,8 +279,7 @@ export async function computeDonorGivingTotals(
 
   if (error) throw new Error(error.message)
 
-  const now = new Date()
-  const currentYear = now.getFullYear()
+  const currentYear = donationYear()
   const previousYear = currentYear - 1
 
   let lifetimeGiving = 0
@@ -292,7 +289,7 @@ export async function computeDonorGivingTotals(
   for (const payment of payments || []) {
     if (!countsTowardGivingTotals(payment)) continue
     const amount = paymentNetAmount(payment.amount, payment.refunded_amount)
-    const year = payment.payment_date ? new Date(payment.payment_date).getFullYear() : null
+    const year = paymentDateYear(payment.payment_date)
     lifetimeGiving += amount
     if (year === currentYear) currentYearGiving += amount
     if (year === previousYear) previousYearGiving += amount
@@ -333,7 +330,7 @@ async function loadUsedReceiptNumbers(
 export async function allocateReceiptNumber(
   supabase: SupabaseClient,
   settings: DonationReceiptSettings,
-  year = new Date().getFullYear()
+  year = donationYear()
 ): Promise<{ receiptNumber: string; nextSequence: number }> {
   const organizationId = settings.organization_id
   const numberFor = (sequence: number) =>

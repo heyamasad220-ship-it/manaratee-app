@@ -6,6 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Header } from "@/components/layout/header";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { DonationAmount } from "@/components/donations/donation-amount"
+import { donationAmountBreakdown } from "@/lib/donations/payment-net-amount"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -209,12 +211,15 @@ export function DonationPaymentsPanel({
   defaultRange = "all",
   defaultStatusDisplay = "all",
   lockedCampaignId,
+  onChanged,
 }: {
   embedded?: boolean
   readOnly?: boolean
   defaultRange?: DonationRangePreset
   defaultStatusDisplay?: PaymentStatusDisplayFilter | "all"
   lockedCampaignId?: string
+  /** Called after a gift is added, linked or refunded, so totals outside the list can update. */
+  onChanged?: () => void
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -654,6 +659,7 @@ export function DonationPaymentsPanel({
     resetForm();
     setShowAddDialog(false);
     await loadPayments();
+    onChanged?.();
   }
 
   async function handleAllocatePayment() {
@@ -700,6 +706,7 @@ export function DonationPaymentsPanel({
     setSelectedPledgeId("");
     setShowAllocateDialog(false);
     await loadPayments();
+    onChanged?.();
   }
 
   return (
@@ -942,7 +949,11 @@ export function DonationPaymentsPanel({
                       </td>
 
                       <td className="p-3 font-medium">
-                        {formatCurrency(Number(payment.amount || 0))}
+                        <DonationAmount
+                          amount={payment.amount}
+                          refundedAmount={payment.refunded_amount}
+                          status={payment.status}
+                        />
                       </td>
 
                       <td className="p-3 text-muted-foreground">
@@ -1002,7 +1013,10 @@ export function DonationPaymentsPanel({
                                 }
                               : undefined
                           }
-                          onUpdated={() => void loadPayments()}
+                          onUpdated={() => {
+                            void loadPayments();
+                            onChanged?.();
+                          }}
                         />
                       </td>
                       )}
@@ -1248,7 +1262,7 @@ export function DonationPaymentsPanel({
                   <div>
                     <span className="text-muted-foreground">Amount:</span>{" "}
                     <span className="font-medium">
-                      {formatCurrency(Number(selectedPayment.amount || 0))}
+                      {formatCurrency(donationAmountBreakdown(selectedPayment).final)}
                     </span>
                   </div>
 

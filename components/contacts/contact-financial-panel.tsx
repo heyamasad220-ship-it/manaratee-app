@@ -25,6 +25,7 @@ import {
 } from "@/components/donations/donation-metric-card"
 import { ContactPaymentMethodsPanel } from "@/components/contacts/contact-payment-methods-panel"
 import { ContactFundDevelopmentHistory } from "@/components/contacts/contact-fund-development-history"
+import { DonationAmount } from "@/components/donations/donation-amount"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -1393,7 +1394,17 @@ function FinancialTransactionsTable({
                     </TableCell>
                   ) : null}
                   <TableCell className="text-right">
-                    {event.amount != null ? formatCurrency(event.amount) : "—"}
+                    {event.paymentActionRow ? (
+                      <DonationAmount
+                        amount={event.paymentActionRow.amount}
+                        refundedAmount={event.paymentActionRow.refunded_amount}
+                        status={event.paymentActionRow.status}
+                      />
+                    ) : event.amount != null ? (
+                      formatCurrency(event.amount)
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell>
                     {event.status ? (

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { onlineGiftPaymentDate } from "@/lib/donations/donation-local-date"
 import type Stripe from "stripe"
 
 import { syncDonationAffiliationFromWebhook } from "@/lib/contacts/contact-affiliation-sync"
@@ -162,7 +163,7 @@ export async function insertProcessorPaymentFromCheckout(
       recurring_donation_plan_id: null,
       sender_name: input.senderName ?? null,
       amount,
-      payment_date: input.paymentDate ?? new Date().toISOString(),
+      payment_date: input.paymentDate ?? onlineGiftPaymentDate(new Date()),
       source: "stripe",
       source_type: "processor",
       status: attribution.pledge_id ? "allocated" : "unallocated",
@@ -301,7 +302,8 @@ export { markCheckoutSessionStatus } from "@/lib/donations/stripe/checkout-sessi
 
 export async function handleCheckoutSessionCompleted(
   supabase: SupabaseClient,
-  session: Stripe.Checkout.Session
+  session: Stripe.Checkout.Session,
+  paidAt = new Date()
 ) {
   const metadata = parseDonationCheckoutMetadata(
     (session.metadata ?? {}) as Record<string, string>
@@ -343,7 +345,7 @@ export async function handleCheckoutSessionCompleted(
     stripePaymentIntentId: paymentIntentId,
     amountCents,
     currency: session.currency,
-    paymentDate: new Date().toISOString(),
+    paymentDate: onlineGiftPaymentDate(paidAt),
   })
 
   return { handled: true as const, ...result }
@@ -351,7 +353,8 @@ export async function handleCheckoutSessionCompleted(
 
 export async function handlePaymentIntentSucceeded(
   supabase: SupabaseClient,
-  paymentIntent: Stripe.PaymentIntent
+  paymentIntent: Stripe.PaymentIntent,
+  paidAt = new Date()
 ) {
   const metadata = parseDonationCheckoutMetadata(
     (paymentIntent.metadata ?? {}) as Record<string, string>
@@ -391,7 +394,7 @@ export async function handlePaymentIntentSucceeded(
         : paymentIntent.latest_charge?.id ?? null,
     amountCents: paymentIntent.amount_received || paymentIntent.amount,
     currency: paymentIntent.currency,
-    paymentDate: new Date().toISOString(),
+    paymentDate: onlineGiftPaymentDate(paidAt),
   })
 
   return { handled: true as const, ...result }

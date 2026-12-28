@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
@@ -187,6 +187,14 @@ export default function CampaignDetailPage() {
     void loadCampaign()
   }, [campaignId, loadCampaign])
 
+  // The list loads fresh each time the Donations tab opens; keep the cards above it in step.
+  const previousTab = useRef(activeTab)
+  useEffect(() => {
+    if (previousTab.current === activeTab) return
+    previousTab.current = activeTab
+    if (activeTab === "donations") void loadCampaign()
+  }, [activeTab, loadCampaign])
+
   useEffect(() => {
     if (!campaignId) return
     if (searchParams.get("tab") === "sponsors") {
@@ -332,6 +340,7 @@ export default function CampaignDetailPage() {
                 lockedCampaignId={campaign.id}
                 defaultRange="all"
                 readOnly={!canManage}
+                onChanged={() => void loadCampaign()}
               />
             </div>
           ) : null}

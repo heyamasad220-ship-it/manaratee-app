@@ -9,6 +9,7 @@ import {
   remainingRefundableAmount,
   resolvePaymentStatusAfterRefund,
 } from "./payment-net-amount"
+import { donationAmountBreakdown } from "./payment-net-amount"
 
 describe("payment net amount helpers", () => {
   it("subtracts refunded amount", () => {
@@ -97,5 +98,16 @@ describe("payment net amount helpers", () => {
     assert.equal(totals.collected, 500)
     assert.equal(totals.orgGiving, 500)
     assert.equal(totals.outstanding, 0)
+  })
+})
+
+describe("refund shown in lists", () => {
+  it("splits a gift into original, refunded and final", () => {
+    const show = (amount: number, refunded_amount: number | null, status: string) =>
+      Object.values(donationAmountBreakdown({ amount, refunded_amount, status }))
+    assert.deepEqual(show(750, null, "unallocated"), [750, 0, 750])
+    assert.deepEqual(show(25, 5, "partially_refunded"), [25, 5, 20])
+    assert.deepEqual(show(10, 10, "refunded"), [10, 10, 0])
+    assert.deepEqual(show(10, null, "refunded"), [10, 10, 0])
   })
 })

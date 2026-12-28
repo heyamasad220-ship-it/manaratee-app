@@ -12,6 +12,11 @@ import {
 import { loadDonationReceiptSettings } from "@/lib/donations/receipt-settings"
 import type { DonationReceiptSettings } from "@/lib/donations/receipt-types"
 import { processStripeDonationWebhookEvent } from "@/lib/donations/stripe/checkout"
+import {
+  donationYear,
+  formatPaymentDate,
+  onlineGiftPaymentDate,
+} from "@/lib/donations/donation-local-date"
 import { buildPaymentAdminCapabilities } from "@/lib/donations/payment-admin-capabilities"
 import {
   createStripeDonationRefund,
@@ -178,6 +183,53 @@ describe("year-end statement", () => {
       statement.lineItems.map((item) => item.amount),
       [500, 150]
     )
+  })
+})
+
+describe("tax year of an online gift", () => {
+  const settings = { organization_id: "org" } as DonationReceiptSettings
+  // 7:30 PM on December 31 in Texas is already January 1 in UTC.
+  const newYearsEve = Date.UTC(2027, 0, 1, 1, 30) / 1000
+
+  it("follows the local date for one-time and monthly gifts", async () => {
+    const tables: Record<string, Row[]> = {
+      donors: [{ id: "donor", organization_id: "org", full_name: "Test Donor" }],
+      donation_checkout_sessions: [{ id: "checkout" }],
+      recurring_donation_plans: [newPlan({ ...linked, status: "active" })],
+    }
+    const db = fakeDb(tables)
+    const oneTime = event("evt_nye", "checkout.session.completed", {
+      id: "cs",
+      payment_intent: "pi",
+      amount_total: 10000,
+      currency: "usd",
+      metadata: { ...checkoutDetails, checkout_type: "one_time" },
+    })
+    // Handled the next morning, as a late retry would be.
+    await processStripeDonationWebhookEvent(db, { ...oneTime, created: newYearsEve } as Stripe.Event)
+    const monthly = invoicePaid()
+    ;(monthly.data.object as unknown as Row).status_transitions = { paid_at: newYearsEve }
+    await processStripeDonationWebhookEvent(db, monthly)
+
+    assert.equal(tables.payments.length, 2)
+    for (const payment of tables.payments) {
+      assert.match(String(payment.payment_date), /^2026-12-31T12:/)
+    }
+    const total = async (year: number) =>
+      (await buildAnnualGivingStatementPayload(db, "org", "donor", year, settings, "R")).totalGiving
+    assert.equal(await total(2026), 150)
+    assert.equal(await total(2027), 0)
+  })
+
+  it("does not move other dates", () => {
+    assert.match(onlineGiftPaymentDate(new Date("2027-01-01T06:05:00Z")), /^2027-01-01/)
+    assert.match(onlineGiftPaymentDate(new Date("2026-07-05T04:30:00Z")), /^2026-07-04/)
+    assert.ok(
+      onlineGiftPaymentDate(new Date("2026-12-27T16:00:00Z")) <
+        onlineGiftPaymentDate(new Date("2026-12-27T20:45:00Z"))
+    )
+    assert.equal(formatPaymentDate("2027-01-01T00:00:00+00:00"), "01/01/2027")
+    assert.equal(donationYear(new Date(newYearsEve * 1000)), 2026)
   })
 })
 

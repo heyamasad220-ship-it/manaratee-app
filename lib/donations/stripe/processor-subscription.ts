@@ -24,6 +24,7 @@ import {
   applyRecurringPlanAfterSuccessfulCharge,
   completeRecurringPlanIfPaid,
 } from "@/lib/donations/recurring-plan-progress"
+import { onlineGiftPaymentDate } from "@/lib/donations/donation-local-date"
 import { findInvoicePaymentIntentId } from "@/lib/donations/stripe/invoice-payment"
 import { recordChargeFailureFromInvoice } from "@/lib/donations/stripe/record-charge-failure"
 import type { RecurringFrequency } from "@/lib/donations/recurring-donation-types"
@@ -349,9 +350,11 @@ export async function insertProcessorPaymentFromInvoice(
     }
   }
 
-  const paymentDate = invoice.status_transitions?.paid_at
-    ? new Date(invoice.status_transitions.paid_at * 1000).toISOString()
-    : new Date().toISOString()
+  const paymentDate = onlineGiftPaymentDate(
+    invoice.status_transitions?.paid_at
+      ? new Date(invoice.status_transitions.paid_at * 1000)
+      : new Date()
+  )
 
   const { data: payment, error: paymentError } = await supabase
     .from("payments")

@@ -13,6 +13,7 @@ import {
 } from "@/components/donations/donation-attribution-fields"
 import { PledgeContactPicker } from "@/components/donations/pledge-contact-picker"
 import { WishlistItemPicker } from "@/components/donations/wishlist-item-picker"
+import { DonationAmount } from "@/components/donations/donation-amount"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
@@ -60,6 +61,7 @@ import {
   type CampaignPaymentRow,
   type CampaignRecurringPlanRow,
 } from "@/lib/donations/campaign-analytics"
+import { donationAmountBreakdown } from "@/lib/donations/payment-net-amount"
 import { formatPaymentSourceLabel } from "@/lib/donations/payment-source-channel"
 import { createRecurringDonationPlanAction } from "@/lib/donations/recurring-donation-actions"
 import { DONATIONS_PAGE_SIZE } from "@/lib/donations/donation-pagination"
@@ -450,7 +452,8 @@ export function CampaignDonationsTab({
         })
         return sortKey === "donor_asc" ? byName : -byName
       }
-      const byAmount = Number(left.amount || 0) - Number(right.amount || 0)
+      const byAmount =
+        donationAmountBreakdown(left).final - donationAmountBreakdown(right).final
       return sortKey === "amount_asc" ? byAmount : -byAmount
     })
   }, [donorNameQuery, methodFilter, paymentView, payments, pledgeFilter, sortKey])
@@ -780,7 +783,11 @@ export function CampaignDonationsTab({
                       </button>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatDonationCurrency(Number(payment.amount || 0))}
+                      <DonationAmount
+                        amount={payment.amount}
+                        refundedAmount={payment.refunded_amount}
+                        status={payment.status}
+                      />
                     </TableCell>
                     <TableCell>{campaignTransactionKindLabel(payment)}</TableCell>
                     <TableCell>{payment.source ? formatPaymentSourceLabel(payment.source) : "—"}</TableCell>
@@ -1285,7 +1292,7 @@ export function CampaignDonationsTab({
             <div className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
                 {applyPayment.sender_name || "Donor"} ·{" "}
-                {formatDonationCurrency(Number(applyPayment.amount || 0))}
+                {formatDonationCurrency(donationAmountBreakdown(applyPayment).final)}
               </p>
               {applyLoading ? (
                 <p className="text-sm text-muted-foreground">Loading open pledges...</p>

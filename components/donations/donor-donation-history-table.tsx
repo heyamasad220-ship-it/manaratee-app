@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Link2, MoreHorizontal, Pencil, Ban, RotateCcw, FileText } from "lucide-react"
 
+import { DonationAmount } from "@/components/donations/donation-amount"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -620,12 +621,11 @@ export function DonorDonationHistoryTable({
             <tr key={donation.id} className="border-b last:border-0">
               <td className="px-3 py-2 whitespace-nowrap">{new Date(donation.date).toLocaleDateString()}</td>
               <td className="px-3 py-2 font-medium">
-                <div>{formatMoney(donation.netAmount)}</div>
-                {donation.refundedAmount > 0 ? (
-                  <div className="truncate text-xs text-muted-foreground">
-                    {formatMoney(donation.amount)} − {formatMoney(donation.refundedAmount)} refunded
-                  </div>
-                ) : null}
+                <DonationAmount
+                  amount={donation.amount}
+                  refundedAmount={donation.refundedAmount}
+                  status={donation.status}
+                />
               </td>
               <td className="px-3 py-2">
                 <Badge variant="secondary" className="max-w-full truncate">

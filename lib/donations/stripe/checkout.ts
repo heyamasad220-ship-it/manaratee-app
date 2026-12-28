@@ -224,6 +224,8 @@ export async function processStripeDonationWebhookEvent(
 }
 
 async function handleStripeEvent(supabase: SupabaseClient, event: Stripe.Event) {
+  // When it happened, not when it was handled: a retry may come on another day.
+  const happenedAt = event.created ? new Date(event.created * 1000) : new Date()
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session
@@ -231,7 +233,7 @@ async function handleStripeEvent(supabase: SupabaseClient, event: Stripe.Event) 
         const result = await completeTicketOrderFromStripeCheckout(supabase, session)
         return { ok: true as const, duplicate: false as const, result }
       }
-      const result = await handleCheckoutSessionCompleted(supabase, session)
+      const result = await handleCheckoutSessionCompleted(supabase, session, happenedAt)
       return { ok: true as const, duplicate: false as const, result }
     }
     case "payment_intent.succeeded": {
@@ -243,7 +245,7 @@ async function handleStripeEvent(supabase: SupabaseClient, event: Stripe.Event) 
           result: { handled: true, skipped: "ticketing" },
         }
       }
-      const result = await handlePaymentIntentSucceeded(supabase, paymentIntent)
+      const result = await handlePaymentIntentSucceeded(supabase, paymentIntent, happenedAt)
       return { ok: true as const, duplicate: false as const, result }
     }
     case "payment_intent.payment_failed": {

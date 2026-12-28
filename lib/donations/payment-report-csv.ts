@@ -1,3 +1,4 @@
+import { donationAmountBreakdown } from "@/lib/donations/payment-net-amount"
 import { resolvePaymentDonorDisplayName } from "@/lib/donations/payment-donor-display"
 
 type PaymentExportRow = {
@@ -45,21 +46,26 @@ export function downloadPaymentsReportCsv(
 ) {
   if (payments.length === 0) return
 
-  const rows = payments.map((payment) => ({
-    Date: formatReportDate(payment.payment_date),
-    Donor:
-      payment.donor_display_name ||
-      resolvePaymentDonorDisplayName({ senderName: payment.sender_name }),
-    Amount: Number(payment.amount || 0).toFixed(2),
-    Type: paymentTypeLabel(payment),
-    Method: payment.method_display || payment.source || "",
-    Campaign: payment.campaign_name || "",
-    Fund: payment.fund_name || "",
-    Group: payment.campaign_group_name || "",
-    "Receipt Status": payment.receipt_status || "",
-    Status: payment.status_display || payment.status || "",
-    Memo: payment.memo || "",
-  }))
+  const rows = payments.map((payment) => {
+    const { original, refunded, final } = donationAmountBreakdown(payment)
+    return {
+      Date: formatReportDate(payment.payment_date),
+      Donor:
+        payment.donor_display_name ||
+        resolvePaymentDonorDisplayName({ senderName: payment.sender_name }),
+      "Original Amount": original.toFixed(2),
+      Refunded: refunded.toFixed(2),
+      "Final Amount": final.toFixed(2),
+      Type: paymentTypeLabel(payment),
+      Method: payment.method_display || payment.source || "",
+      Campaign: payment.campaign_name || "",
+      Fund: payment.fund_name || "",
+      Group: payment.campaign_group_name || "",
+      "Receipt Status": payment.receipt_status || "",
+      Status: payment.status_display || payment.status || "",
+      Memo: payment.memo || "",
+    }
+  })
 
   const headers = Object.keys(rows[0])
   const csv = [

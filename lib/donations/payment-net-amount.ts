@@ -5,6 +5,20 @@ export function paymentNetAmount(
   return Math.max(Number(amount || 0) - Number(refundedAmount || 0), 0)
 }
 
+/** Original, refunded and final amounts of one gift, for lists and spreadsheets. */
+export function donationAmountBreakdown(input: {
+  amount?: number | string | null | undefined
+  refunded_amount?: number | string | null
+  status?: string | null
+}): { original: number; refunded: number; final: number } {
+  const original = Number(input.amount || 0)
+  const refunded =
+    String(input.status || "").toLowerCase() === "refunded"
+      ? original
+      : Math.min(Number(input.refunded_amount || 0), original)
+  return { original, refunded, final: paymentNetAmount(original, refunded) }
+}
+
 export function isVoidedPaymentStatus(status: string | null | undefined): boolean {
   return String(status || "").toLowerCase() === "voided"
 }

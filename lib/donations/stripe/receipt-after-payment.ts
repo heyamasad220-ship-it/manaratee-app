@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { donationYear } from "@/lib/donations/donation-local-date"
 
 import { deliverPaymentReceiptById } from "@/lib/donations/donation-email-delivery"
 import {
@@ -29,7 +30,7 @@ export async function maybeAutoGeneratePaymentReceipt(
       return { generated: false, receiptId: existing.id }
     }
 
-    const year = new Date().getFullYear()
+    const year = donationYear()
     // Build first: a gift that cannot have a receipt must not use up a number.
     const built = await buildPaymentReceiptPayload(supabase, paymentId, settings, "")
     const { receiptNumber } = await allocateReceiptNumber(supabase, settings, year)
