@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 
 import { ensureOrganizationSystemRoles } from "@/lib/organizations/organization-system-roles"
 import { isPlatformAdminUserId } from "@/lib/platform/is-platform-admin-user"
+import { requirePlatformAdmin } from "@/lib/platform/require-platform-admin"
 
 function slugify(name: string) {
   return name
@@ -16,6 +17,11 @@ function slugify(name: string) {
 
 export async function POST(req: Request) {
   try {
+    const auth = await requirePlatformAdmin()
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status })
+    }
+
     const body = await req.json()
 
     const userId = body.userId

@@ -1,12 +1,19 @@
 import { createClient } from "@supabase/supabase-js"
 import { NextResponse } from "next/server"
 
+import { requirePlatformAdmin } from "@/lib/platform/require-platform-admin"
+
 // PUT - Update a module
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requirePlatformAdmin()
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status })
+    }
+
     const { id } = await params
     const body = await request.json()
     
