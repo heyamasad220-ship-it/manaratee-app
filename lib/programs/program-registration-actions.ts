@@ -9,6 +9,7 @@ import {
 import { getActiveOrganization } from "@/lib/organizations/get-active-organization"
 import { resolveCustomerPortalSession } from "@/lib/auth/customer-portal-session"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import {
   getDefaultOfferingForProgramByOrg,
   getOfferingByIdForOrg,
@@ -335,11 +336,16 @@ async function registerSingleParticipant(input: {
   }
 
   if (result.mode === "waitlist" && result.waitlist_id) {
-    await input.supabase
+    // The database just created this entry. Families cannot edit waitlist rows themselves.
+    const { error: waitlistError } = await createServiceRoleClient()
       .from("program_waitlist")
       .update({ offering_id: input.offeringId })
       .eq("id", result.waitlist_id)
       .eq("organization_id", input.organizationId)
+
+    if (waitlistError) {
+      console.error("Could not save the class on the waitlist entry:", waitlistError)
+    }
   }
 
   return result

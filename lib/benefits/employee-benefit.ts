@@ -73,18 +73,14 @@ export async function contactIsActiveFullTimeEmployee(
   const orgId = organizationId ?? (await getSelectedOrganizationId())
   if (!orgId) return false
 
-  const { data, error } = await supabase
-    .from("staff")
-    .select("id")
-    .eq("organization_id", orgId)
-    .eq("contact_id", contactId)
-    .eq("status", "active")
-    .eq("staff_type", "full_time")
-    .limit(1)
-    .maybeSingle()
+  // Yes/no check in the database: families must not be able to read staff records.
+  const { data, error } = await supabase.rpc("contact_is_active_full_time_employee", {
+    p_organization_id: orgId,
+    p_contact_id: contactId,
+  })
 
   if (error) return false
-  return Boolean(data?.id)
+  return data === true
 }
 
 export async function ensureFullTimeEmployeeDiscountTag(
