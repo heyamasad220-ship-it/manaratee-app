@@ -596,7 +596,41 @@ export async function updateVenueRentalBillingContact(input: {
   revalidatePath(`/bookings/rentals/${input.venueRentalId}`)
 }
 
-export async function submitVenueRentalRequest(input: SubmitVenueRentalInput) {
+export type SubmitVenueRentalResult =
+  | { success: true; rentalId: string }
+  | { success: false; error: string }
+
+/**
+ * Returns the reason instead of throwing it: on the live site, thrown server messages are hidden
+ * from the customer.
+ */
+export async function submitVenueRentalRequest(
+  input: SubmitVenueRentalInput
+): Promise<SubmitVenueRentalResult> {
+  try {
+    return { success: true, rentalId: await createCustomerVenueRentalRequest(input) }
+  } catch (error) {
+    console.error("submitVenueRentalRequest:", error)
+    return {
+      success: false,
+      error:
+        error instanceof Error && error.message
+          ? error.message
+          : "Your request could not be sent. Please try again.",
+    }
+  }
+}
+
+/** The request is already saved. A follow-up step that fails is logged, not shown as a failure. */
+async function runRentalFollowUp(step: string, run: () => Promise<unknown>) {
+  try {
+    await run()
+  } catch (error) {
+    console.error(`Venue rental request saved, but "${step}" failed:`, error)
+  }
+}
+
+async function createCustomerVenueRentalRequest(input: SubmitVenueRentalInput) {
   // New customer flow writes venue_rentals + rental_reservations only — never legacy venue_bookings.
   const supabase = await createClient()
   const organizationId = await resolveOrganizationId()
@@ -728,10 +762,18 @@ export async function submitVenueRentalRequest(input: SubmitVenueRentalInput) {
     throw new Error(reservationError.message || "Failed to create temporary hold")
   }
 
-  await insertSelectedAddons(organizationId, rental.id as string, input.addons, {
-    expectedAttendance,
-    chairsPerTable,
-  })
+  try {
+    await insertSelectedAddons(organizationId, rental.id as string, input.addons, {
+      expectedAttendance,
+      chairsPerTable,
+    })
+  } catch (addonError) {
+    // Do not leave a half-saved request holding the space.
+    const admin = createServiceRoleClient()
+    await admin.from("rental_reservations").delete().eq("venue_rental_id", rental.id)
+    await admin.from("venue_rentals").delete().eq("id", rental.id)
+    throw addonError
+  }
 
   const primaryContactPhone =
     input.operationalSetup?.primaryContactPhone?.trim() ||
@@ -741,14 +783,16 @@ export async function submitVenueRentalRequest(input: SubmitVenueRentalInput) {
       billingContactId
     ))
 
-  await syncOperationalBriefForVenueRental(rental.id as string, organizationId, customerUserId, {
-    operationalSetup: {
-      expectedAttendance,
-      chairsPerTable,
-      setupStyle,
-      primaryContactPhone,
-    },
-  })
+  await runRentalFollowUp("operational brief", () =>
+    syncOperationalBriefForVenueRental(rental.id as string, organizationId, customerUserId, {
+      operationalSetup: {
+        expectedAttendance,
+        chairsPerTable,
+        setupStyle,
+        primaryContactPhone,
+      },
+    })
+  )
 
   const policyStamp = await stampPolicyDocumentsOnRental({
     organizationId,
@@ -789,7 +833,9 @@ export async function submitVenueRentalRequest(input: SubmitVenueRentalInput) {
   ])
 
   if (billingContactId) {
-    await syncContactAffiliations(billingContactId, organizationId, supabase)
+    await runRentalFollowUp("contact roles", () =>
+      syncContactAffiliations(billingContactId, organizationId, supabase)
+    )
   }
 
   revalidateVenueRentalPaths()

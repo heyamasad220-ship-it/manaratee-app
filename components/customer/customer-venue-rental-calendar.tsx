@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -67,6 +68,14 @@ import {
 } from "@/components/ui/popover"
 
 const ROW_HEIGHT = 60
+
+type SubmittedRequest = {
+  id: string
+  venueName: string
+  dateLabel: string
+  timeLabel: string
+  total: number
+}
 
 type Venue = {
   id: string
@@ -264,7 +273,7 @@ export function CustomerVenueRentalCalendar({
   const [startMinutes, setStartMinutes] = useState(9 * 60)
   const [endMinutes, setEndMinutes] = useState(10 * 60)
   const [error, setError] = useState<string | null>(null)
-  const [submittedId, setSubmittedId] = useState<string | null>(null)
+  const [submitted, setSubmitted] = useState<SubmittedRequest | null>(null)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
@@ -401,11 +410,13 @@ export function CustomerVenueRentalCalendar({
     policiesAcknowledged,
   ])
 
+  // Clear "please fill this in" messages once the form is complete. This must not run when a new
+  // error arrives, or a failed request would look as if nothing happened.
   useEffect(() => {
-    if (canSubmitRequest && error) {
+    if (canSubmitRequest) {
       setError(null)
     }
-  }, [canSubmitRequest, error])
+  }, [canSubmitRequest])
 
   function onOpenBooking(venue: Venue, hour: number, date: Date) {
     if (venue.status === "closed" || venue.status === "inactive") {
@@ -528,7 +539,7 @@ export function CustomerVenueRentalCalendar({
 
     startTransition(async () => {
       try {
-        const rentalId = await submitVenueRentalRequest({
+        const result = await submitVenueRentalRequest({
           venueRentalEventTypeId: eventTypeId || null,
           notes: notes.trim() || null,
           spaces: finalSpaces,
@@ -545,15 +556,24 @@ export function CustomerVenueRentalCalendar({
           policiesAcknowledged: hasPolicyDocuments ? policiesAcknowledged : true,
         })
 
-        setSubmittedId(rentalId)
+        if (!result.success) {
+          setError(result.error)
+          return
+        }
+
+        setSubmitted({
+          id: result.rentalId,
+          venueName: selectedSlot.venueName,
+          dateLabel: formatDate(selectedSlot.date),
+          timeLabel: `${formatMinutesLabel(startMinutes)} – ${formatMinutesLabel(endMinutes)}`,
+          total: quotePreview.totalCharges,
+        })
         setIsBookingDialogOpen(false)
-        router.push(`/customer/rentals/${rentalId}`)
+        // Show the new hold on the calendar.
         router.refresh()
-      } catch (submitError) {
+      } catch {
         setError(
-          submitError instanceof Error
-            ? submitError.message
-            : "Failed to submit rental request."
+          "We could not confirm your request. Check Venue Rentals before you try again."
         )
       }
     })
@@ -588,21 +608,57 @@ export function CustomerVenueRentalCalendar({
         )}
       </div>
 
-      {submittedId ? (
-        <Card className="border-emerald-200 bg-emerald-50">
-          <CardContent className="p-4 text-sm text-emerald-800">
-            Your rental request was submitted and is awaiting supervisor approval.
-            <div className="mt-3 flex gap-2">
-              <Button size="sm" onClick={() => router.push(`${dashboardHref}/${submittedId}`)}>
-                View request
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setSubmittedId(null)}>
-                Dismiss
-              </Button>
+      <Dialog
+        open={submitted !== null}
+        onOpenChange={(open) => {
+          if (!open) setSubmitted(null)
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <Check className="h-5 w-5" aria-hidden="true" />
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
+            <DialogTitle>Your request was sent</DialogTitle>
+            <DialogDescription>
+              {organizationName} will review it. You can follow its status under Venue Rentals. You have
+              not been charged.
+            </DialogDescription>
+          </DialogHeader>
+          {submitted ? (
+            <dl className="space-y-2 rounded-lg border p-3 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Space</dt>
+                <dd className="text-right font-medium">{submitted.venueName}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Date</dt>
+                <dd className="text-right font-medium">{submitted.dateLabel}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Time</dt>
+                <dd className="text-right font-medium">{submitted.timeLabel}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Estimated total</dt>
+                <dd className="text-right font-medium">{formatMoney(submitted.total)}</dd>
+              </div>
+            </dl>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSubmitted(null)}>
+              Done
+            </Button>
+            <Button
+              onClick={() => {
+                if (submitted) router.push(`${dashboardHref}/${submitted.id}`)
+              }}
+            >
+              View my request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardContent className="p-4">
@@ -680,7 +736,12 @@ export function CustomerVenueRentalCalendar({
         </CardContent>
       </Card>
 
-      <Dialog open={isBookingDialogOpen} onOpenChange={setIsBookingDialogOpen}>
+      <Dialog
+        open={isBookingDialogOpen}
+        onOpenChange={(open) => {
+          if (!isPending) setIsBookingDialogOpen(open)
+        }}
+      >
         <DialogContent className="flex max-h-[min(90dvh,900px)] max-w-lg flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b px-6 py-4">
             <DialogTitle>Request Venue Rental</DialogTitle>
@@ -986,18 +1047,25 @@ export function CustomerVenueRentalCalendar({
                     </label>
                   </div>
                 ) : null}
-
-                {error ? (
-                  <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                    {error}
-                  </div>
-                ) : null}
               </div>
             ) : null}
           </div>
 
+          {error ? (
+            <div
+              role="alert"
+              className="shrink-0 border-t border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700"
+            >
+              {error}
+            </div>
+          ) : null}
+
           <DialogFooter className="shrink-0 border-t bg-background px-6 py-4">
-            <Button variant="outline" onClick={() => setIsBookingDialogOpen(false)}>
+            <Button
+              variant="outline"
+              disabled={isPending}
+              onClick={() => setIsBookingDialogOpen(false)}
+            >
               Cancel
             </Button>
             <Button
