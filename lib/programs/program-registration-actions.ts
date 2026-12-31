@@ -324,7 +324,8 @@ async function registerSingleParticipant(input: {
       context: "register_for_program",
     })
     await finalizeEnrollmentAfterRegistration({
-      supabase: input.supabase,
+      // The database just created this enrollment. Families cannot edit enrollments themselves.
+      supabase: createServiceRoleClient(),
       organizationId: input.organizationId,
       programId: input.programId,
       offeringId: input.offeringId,

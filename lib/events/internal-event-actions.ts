@@ -18,6 +18,7 @@ import {
 } from "@/lib/tickets/ticket-types"
 import { revalidateTicketingPaths } from "@/lib/tickets/revalidate-ticketing-paths"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { resolveOrganizationId } from "@/lib/organizations/resolve-organization-id"
 import { getSelectedOrganizationId } from "@/lib/organizations/get-selected-organization-id"
 import { userCanSubmitInternalEventRequest } from "@/lib/auth/staff-tools-eligibility"
@@ -579,6 +580,9 @@ export async function submitInternalEventRequest(input: CreateInternalEventInput
     throw new Error("You do not have permission to submit event requests.")
   }
 
+  // Permission is confirmed above. Employees cannot edit events directly.
+  const admin = createServiceRoleClient()
+
   if (!input.location_type || !isInternalEventLocationType(input.location_type)) {
     throw new Error("Select Center, Online, or External Venue.")
   }
@@ -652,7 +656,7 @@ export async function submitInternalEventRequest(input: CreateInternalEventInput
   const createdIds: string[] = []
 
   for (const occurrence of occurrences) {
-    const { data, error } = await supabase
+    const { data, error } = await admin
       .from("internal_events")
       .insert({
         organization_id: organizationId,
@@ -700,7 +704,7 @@ export async function submitInternalEventRequest(input: CreateInternalEventInput
 
     if (isFacility && venueIds.length > 0) {
       await replaceInternalEventVenues({
-        supabase,
+        supabase: admin,
         organizationId,
         eventId,
         venueIds,

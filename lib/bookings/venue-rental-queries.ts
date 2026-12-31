@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { resolveOrganizationId } from "@/lib/organizations/resolve-organization-id"
 import {
   reservationStatusBlocksBooking,
@@ -126,7 +127,8 @@ export async function getBlockingReservationsForVenue(
   rangeEnd: string,
   excludeSourceId?: string | string[]
 ): Promise<ConflictCheckReservation[]> {
-  const supabase = await createClient()
+  // Returns booked times only, so customers can see what is free.
+  const supabase = createServiceRoleClient()
   const excludeSourceIds = new Set(
     (Array.isArray(excludeSourceId)
       ? excludeSourceId
@@ -268,7 +270,8 @@ export async function getPublicAvailabilityBlocks(
   rangeStart: string,
   rangeEnd: string
 ): Promise<PublicAvailabilityBlock[]> {
-  const supabase = await createClient()
+  // Returns booked times only, so customers can see what is free.
+  const supabase = createServiceRoleClient()
 
   const { data, error } = await supabase
     .from("resource_reservations")

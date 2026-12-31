@@ -14,6 +14,7 @@
 import { revalidatePath } from "next/cache"
 
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { syncContactAffiliations } from "@/lib/contacts/contact-affiliation-sync"
 import { resolveCustomerPortalSession } from "@/lib/auth/customer-portal-session"
 import { resolveOrganizationId } from "@/lib/organizations/resolve-organization-id"
@@ -118,7 +119,8 @@ async function stampPolicyDocumentsOnRental(input: {
     return { stamped: false as const, settings, agreed: false as const }
   }
 
-  const supabase = await createClient()
+  // Callers confirm access first. Customers cannot edit rentals themselves.
+  const supabase = createServiceRoleClient()
   const nowIso = new Date().toISOString()
   const { error } = await supabase
     .from("venue_rentals")
@@ -722,7 +724,7 @@ export async function submitVenueRentalRequest(input: SubmitVenueRentalInput) {
     .insert(reservationRows)
 
   if (reservationError) {
-    await supabase.from("venue_rentals").delete().eq("id", rental.id)
+    await createServiceRoleClient().from("venue_rentals").delete().eq("id", rental.id)
     throw new Error(reservationError.message || "Failed to create temporary hold")
   }
 
@@ -1196,7 +1198,8 @@ async function approveVenueRentalRequestCore(input: {
   securityDepositAmount?: number
   remainingBalanceAmount?: number
 }) {
-  const supabase = await createClient()
+  // Callers confirm access first. Customers cannot edit rentals themselves.
+  const supabase = createServiceRoleClient()
   const nowIso = new Date().toISOString()
   const holdExpiresAt = computeHoldExpiresAt(new Date(nowIso))
 
@@ -1375,7 +1378,7 @@ export async function agreeVenueRentalPolicies(input: { venueRentalId: string })
   }
 
   const nowIso = new Date().toISOString()
-  const { error: agreeError } = await supabase
+  const { error: agreeError } = await createServiceRoleClient()
     .from("venue_rentals")
     .update({ policies_agreed_at: nowIso })
     .eq("id", input.venueRentalId)

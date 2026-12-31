@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { VENDOR_HUB_ROUTES } from "@/lib/vendor-hub/vendor-hub-routes"
 import { resolveOrganizationId } from "@/lib/organizations/resolve-organization-id"
 
@@ -892,7 +893,7 @@ export async function getConflictingReservations(
   endAt: string,
   excludeReservationId?: string
 ) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   let query = supabase
     .from("resource_reservations")

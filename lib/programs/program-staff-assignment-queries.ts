@@ -7,6 +7,7 @@ import type {
   ProgramStaffAssignmentWithDetails,
 } from "@/lib/programs/program-staff-assignment-types"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 
 function mapAssignmentWithDetails(row: Record<string, unknown>): ProgramStaffAssignmentWithDetails {
   const contact = row.contact as Record<string, unknown> | null
@@ -287,7 +288,8 @@ export async function getOfferingEnrollmentCount(
   offeringId: string,
   organizationId: string
 ): Promise<number> {
-  const supabase = await createClient()
+  // Returns totals only, so families can see how full a class is.
+  const supabase = createServiceRoleClient()
 
   const { count, error } = await supabase
     .from("program_enrollments")
@@ -418,7 +420,8 @@ export async function getEnrollmentCountsByOfferingIds(
   for (const offeringId of offeringIds) counts.set(offeringId, 0)
   if (offeringIds.length === 0) return counts
 
-  const supabase = await createClient()
+  // Returns totals only, so families can see how full a class is.
+  const supabase = createServiceRoleClient()
   const { data, error } = await supabase
     .from("program_enrollments")
     .select("offering_id")

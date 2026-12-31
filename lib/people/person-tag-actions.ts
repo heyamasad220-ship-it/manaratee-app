@@ -7,6 +7,7 @@ import {
   systemManagedDiscountTagAssignError,
 } from "@/lib/discount-tags/discount-tag-assignment"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { getSelectedOrganizationId } from "@/lib/organizations/get-selected-organization-id"
 
 export async function ensurePersonForContact(
@@ -44,7 +45,9 @@ export async function ensurePersonForContact(
   const personType =
     contact.contact_type === "individual" ? "contact" : "contact"
 
-  const { data: person, error: personError } = await supabase
+  // The caller's own access already decided whether they can see this contact.
+  const admin = createServiceRoleClient()
+  const { data: person, error: personError } = await admin
     .from("people")
     .insert({
       organization_id: organizationId,
@@ -61,12 +64,13 @@ export async function ensurePersonForContact(
     throw new Error(personError?.message || "Could not create person")
   }
 
-  const { error: updateError } = await supabase
+  const { error: updateError } = await admin
     .from("contacts")
     .update({
       person_id: person.id,
     })
     .eq("id", contactId)
+    .eq("organization_id", organizationId)
 
   if (updateError) {
     throw new Error(updateError.message)

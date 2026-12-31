@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import { getSelectedOrganizationId } from "@/lib/organizations/get-selected-organization-id"
 
 import {
@@ -23,7 +24,8 @@ export async function syncOperationalBriefForInternalEvent(
   organizationId?: string,
   options?: { operationalSetup?: OperationalSetupInput }
 ) {
-  const supabase = await createClient()
+  // Runs after a request is saved, including by customers, who cannot read or edit briefs.
+  const supabase = createServiceRoleClient()
   const orgId = organizationId ?? (await getSelectedOrganizationId())
   if (!orgId) return
 
@@ -75,7 +77,8 @@ export async function syncOperationalBriefForVenueRental(
   updatedBy?: string | null,
   options?: { operationalSetup?: OperationalSetupInput }
 ) {
-  const supabase = await createClient()
+  // Runs after a request is saved, including by customers, who cannot read or edit briefs.
+  const supabase = createServiceRoleClient()
   const orgId = organizationId ?? (await getSelectedOrganizationId())
   if (!orgId) return
 

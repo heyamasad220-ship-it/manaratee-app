@@ -10,6 +10,7 @@ import {
   isDuplicateCustomerFamilyMember,
 } from "@/lib/customer/customer-family-match"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 
 export type CustomerFamilyMemberRow = {
   id: string
@@ -39,7 +40,8 @@ async function getAuthenticatedCustomerContact(organizationId: string) {
   }
 
   return {
-    supabase: clients.actionClient,
+    // The contact above is confirmed as this person's own, and every change below is limited to it.
+    supabase: createServiceRoleClient(),
     dataClient: clients.dataClient,
     userId: clients.effectiveUserId,
     contact,

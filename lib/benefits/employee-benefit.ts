@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/service-role"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { FULL_TIME_EMPLOYEE_DISCOUNT_TAG_NAME } from "@/lib/benefits/employee-benefit-constants"
 import { getSelectedOrganizationId } from "@/lib/organizations/get-selected-organization-id"
@@ -154,7 +155,9 @@ export async function syncFullTimeEmployeeBenefitTag(
     supabase
   )
 
-  const { data: existing } = await supabase
+  // The tag follows the database's own answer above, so it is saved by the server.
+  const admin = createServiceRoleClient()
+  const { data: existing } = await admin
     .from("person_tags")
     .select("id")
     .eq("organization_id", organizationId)
@@ -163,7 +166,7 @@ export async function syncFullTimeEmployeeBenefitTag(
     .maybeSingle()
 
   if (isFte && !existing) {
-    await supabase.from("person_tags").insert({
+    await admin.from("person_tags").insert({
       organization_id: organizationId,
       person_id: personId,
       tag_id: tagId,
@@ -171,7 +174,7 @@ export async function syncFullTimeEmployeeBenefitTag(
   }
 
   if (!isFte && existing) {
-    await supabase
+    await admin
       .from("person_tags")
       .delete()
       .eq("id", existing.id)
